@@ -1,6 +1,16 @@
 # Data
 
-Database is to be downloaded and place at the root of this repo, inside a 'data' folder.
+Database is to be downloaded and place at the root of this repo, inside a 'data' folder (https://sdrive.cnrs.fr/s/sLcaYwy7wYpWgok).
+
+The inner speech dataset git is to be clone directly inside this git repo:
+```bash
+git clone https://github.com/N-Nieto/Inner_Speech_Dataset.git
+```
+
+# Scripts
+
+- exploration.py (Inner_Speech_Dataset exploration tutorial adaptation)
+- mne_explore.py (Starting dataset importation with MNE)
 
 # Useful commands
 
