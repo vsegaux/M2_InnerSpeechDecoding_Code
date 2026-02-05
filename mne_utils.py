@@ -80,7 +80,10 @@ def load_events(root_dir: Path, n_s: int, n_b: int):
     )
 
     # Load events
+    # [sample (time); class (up_0,down_1,right_2,left_3); condition (pronounced_0, inner_1, visualized_2); session (1,2,3)]
     events = pd.read_pickle(file_name)
+    # print(f"Session {num_s}\n\
+    #       events:\n{events}\n")
 
     return events
 
@@ -187,14 +190,14 @@ def mne_extract_data_from_subject(root_dir: Path, n_s: int, datatype: str) -> tu
     Y_stacked = np.vstack((y[1], y[2], y[3]))
     X_stacked = labelling_events(epochs=X_stacked, events=Y_stacked)
 
-    print("After events label:")
-    print(X_stacked)
-    print(X_stacked.info)
+    # print("After events label:")
+    # print(X_stacked)
+    # print(X_stacked.info)
 
     return X_stacked, Y_stacked
 
 
-def mne_extract_subject_data(root_dir: Path, n_s: int) -> tuple:
+def mne_extract_subject_data(root_dir: Path, n_s: int, t_start=-0.5, t_end=4) -> tuple:
     """
     Load all blocks for one subject and stack the results in X.
 
@@ -246,7 +249,7 @@ def mne_extract_subject_data(root_dir: Path, n_s: int) -> tuple:
         on_mismatch="raise",
         verbose=True
     )
-    print(EEG_stacked.info.ch_names)
+    # print(EEG_stacked.info.ch_names)
     EEG_stacked.set_montage(MONTAGE)
     EXG_stacked = mne.concatenate_epochs(
         epochs_list=exg_list,
@@ -254,16 +257,19 @@ def mne_extract_subject_data(root_dir: Path, n_s: int) -> tuple:
         on_mismatch="raise",
         verbose=True
     )
-    print(EXG_stacked.info.ch_names)
+    # print(EXG_stacked.info.ch_names)
     BAS_stacked = mne.concatenate_epochs(
         epochs_list=bas_list,
         add_offset=True,
         on_mismatch="raise",
         verbose=True
     )
-    print(BAS_stacked.info.ch_names)
+    # print(BAS_stacked.info.ch_names)
     # print(BAS_stacked.events)
 
+
+    EEG_stacked = EEG_stacked.crop(tmin=t_start, tmax=t_end, include_tmax=True)
+    EXG_stacked = EXG_stacked.crop(tmin=t_start, tmax=t_end, include_tmax=True)
     # print(X_stacked)
     # print(X_stacked.events)
     Y_stacked = np.vstack((y[1], y[2], y[3]))
@@ -271,11 +277,220 @@ def mne_extract_subject_data(root_dir: Path, n_s: int) -> tuple:
 
     # print("After events label:")
     # print(X_stacked.info)
-
-    EEG_stacked.plot_sensors()
-    input()
+    # input()
 
     # X_stacked.plot()
     # input()
 
-    return X_stacked, Y_stacked
+    return X_stacked, EXG_stacked, BAS_stacked, Y_stacked
+
+
+
+
+################################################################
+# decoding functions
+# https://github.com/jdirani/MEGmvpa/tree/main
+############################################################
+
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LogisticRegression
+from sklearn.svm import SVC
+from sklearn.decomposition import PCA
+
+from mne.decoding import (
+    SlidingEstimator,
+    cross_val_multiscore,
+)
+
+import scipy
+
+
+
+# defining a function to run the decoding (simple logistic regression) and returning the results
+def decoding(eeg_data, labels, decoder="logistic", pca_components=None, cv=4, multi_class=False, ncores=8, verbose=None):
+
+    """
+    Runs decoding using logistic regression or SVM with optional PCA preprocessing.
+    Supports both binary and multi-class classification.
+
+    Parameters:
+    - eeg_data : array-like, shape (n_samples, n_features)
+      EEG data.
+    - labels : array-like, shape (n_samples,)
+      Class labels for each sample.
+    - decoder : str, optional
+      Decoder type to use, "logistic" for logistic regression, "svm" for support vector machine.
+    - pca_components : int or None, optional
+      Number of PCA components to use. If None, PCA is not applied.
+    - cv : int, optional
+      Number of cross-validation folds.
+    - ncores : int, optional
+      Number of cores to use for parallel processing.
+    - verbose : int or None, optional
+      Verbosity level for debugging.
+    - multi_class : bool, optional
+      Set to True for multi-class classification, False for binary classification.
+
+    Returns:
+    - scores : array
+      Cross-validated decoding scores for each time point.
+    """
+
+    # choosing the scoring metric based on the number of classes
+    scoring = "accuracy" if multi_class else "roc_auc"
+    
+    # making the pipeline
+    if decoder=="logistic":
+        
+        if pca_components is not None:
+            
+            clf = make_pipeline(
+                StandardScaler(),
+                PCA(n_components=pca_components),
+                # LogisticRegression(solver="liblinear")
+                LogisticRegression(solver="liblinear", multi_class="ovr" if multi_class else "auto")
+
+            )
+            
+        else:
+            
+            # clf = make_pipeline(StandardScaler(), LogisticRegression(solver="liblinear"))
+            clf = make_pipeline(
+                StandardScaler(),
+                LogisticRegression(solver="liblinear", multi_class="ovr" if multi_class else "auto")
+            )
+
+
+    elif decoder=="svm":
+
+        if pca_components is not None:
+            
+            clf = make_pipeline(
+                StandardScaler(),
+                PCA(n_components=pca_components),
+                # SVC(kernel="linear")
+                SVC(kernel="linear", decision_function_shape="ovr" if multi_class else "ovo")
+
+            )
+            
+        else:
+            
+            # clf = make_pipeline(StandardScaler(), SVC(kernel="linear"))
+            clf = make_pipeline(
+                StandardScaler(),
+                SVC(kernel="linear", decision_function_shape="ovr" if multi_class else "ovo")
+            )
+    
+    # sliding the estimator on all time frames
+    time_decod = SlidingEstimator(clf, n_jobs=ncores, scoring=scoring, verbose=verbose)
+    
+    # here we use N-fold cross-validation
+    scores = cross_val_multiscore(time_decod, eeg_data, labels, cv=cv, n_jobs=ncores, verbose=verbose)
+    
+    # returning these scores
+    return scores
+
+
+def decoding_epochs(
+    epochs, labels=None,
+    kernel_size=None, pca_components=None,
+    decoder="logistic", scoring="roc_auc",
+    multi_class=False,
+    cv=4, ncores=-1, verbose=None
+):
+
+    # retrieving the EEG signals: n_epochs, n_meg_channels, n_times
+    eeg_data = epochs.get_data(copy=False)
+
+    if kernel_size is not None:
+        
+        # smoothing the EEG signals on the temporal dimension
+        kernel = np.ones(kernel_size) / kernel_size
+        meg_data = scipy.ndimage.convolve1d(eeg_data, kernel, axis=-1)
+        # sanity check
+        if verbose: print("Moving average applied to the EEG data with kernel size:", kernel_size)
+
+    if labels is None:
+        
+        # retrieving the labels from the last column of events
+        # raw_labels = epochs.events[:, -1]
+        labels = epochs.events[:, -1]
+        
+        # retrieving unique labels
+        # unique_labels = np.unique(raw_labels)
+
+        # raising an error if the number of classes is not 2
+        # if len(unique_labels) != 2:
+        #     raise ValueError("decoding_epochs() requires exactly two unique classes...")
+
+        # converting it to 0s and 1s
+        # labels = np.where(raw_labels == unique_labels[0], 0, 1)
+
+    # now decoding!
+    decoding_scores = decoding(
+        eeg_data=eeg_data,
+        labels=labels,
+        # using all sensors if pca_components=None
+        pca_components=pca_components,
+        # decoder can be "logistic" or "svm"
+        decoder=decoder,
+        multi_class=multi_class,
+        cv=cv,
+        ncores=ncores,
+        verbose=verbose
+    )
+
+    # returning the decoding scores
+    return decoding_scores
+
+
+import seaborn as sns
+import matplotlib.pyplot as plt
+
+
+def plotting_decoding_scores(
+    decoding_scores, x_ticks, plot_title,
+    chance_level=0.5, stim_onset=0.0, stim_offset=0.2, plotting_theme="ticks",
+):
+
+    # reshaping these results in a pandas dataframe
+    results_df = pd.DataFrame(decoding_scores.transpose())
+    results_df["time"] = x_ticks
+    results_df = pd.melt(results_df, id_vars="time", var_name="fold", value_name="score")
+    results_df.head()
+    
+    # plotting theme
+    sns.set_theme(style=plotting_theme)
+    
+    # plotting using sns
+    fig, ax = plt.subplots(1, figsize=[12, 6])
+    
+    # plotting the chance level
+    ax.axhline(y=chance_level, color="k", ls="--", label="Chance level")
+    
+    # plotting the stimulus onset and offset
+    ax.axvline(x=stim_onset, color="k", ls="-")
+    ax.axvline(x=stim_offset, color="k", ls="-")
+    
+    # plotting the stimulus duration
+    ax.axvspan(stim_onset, stim_offset, alpha=0.1, color="black")
+    
+    # plotting the average decoding accuracy (over folds) with 95% confidence interval
+    sns.lineplot(
+        data=results_df, x="time", y="score", ax=ax, lw=2,
+        estimator="mean", errorbar=("ci", 95), n_boot=1000, label="Average accuracy"
+    )
+    
+    # specifying axis labels
+    ax.set_title(plot_title, size=14, weight=800)
+    ax.set_xlabel("Time (s)", size=12)
+    ax.set_ylabel("Decoding accuracy (AUC)", size=12)
+    
+    # adding a legend
+    plt.legend(loc="upper right")
+
+    # polishing the layout
+    plt.tight_layout()
+
+    plt.show()

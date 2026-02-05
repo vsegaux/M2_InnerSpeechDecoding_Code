@@ -27,9 +27,9 @@ datatype = "EEG"
 fs = 256
 
 # Select the time window of interest (in seconds)
-# The cue appears at t=0, action period is between 1s and 3.5s
-t_start = 0.5
-t_end = 3.5
+# The cue appears at t=0, action period is between 0.5s and 3s
+t_start = -0.5
+t_end = 3
 
 # Subject number (1-10)
 N_S = 1
@@ -86,4 +86,115 @@ print(f"Parameters set:\n \
 from mne_utils import mne_extract_subject_data
 
 
-MNE_DATA, MNE_LABELS = mne_extract_subject_data(root_dir, N_S)
+MNE_EEG_DATA, MNE_EXG_DATA, MNE_BAS_DATA, MNE_LABELS = mne_extract_subject_data(root_dir, N_S, t_start, t_end)
+
+# TODO: Split into each conditions already!
+
+# print(MNE_EEG_DATA["pronounced"])
+# pronounced_epochs = MNE_EEG_DATA["pronounced"]
+pronounced_epochs = MNE_EEG_DATA["pronounced/left", "pronounced/right"]
+# print(pronounced_epochs.events)
+
+nb_classes = len(np.unique(pronounced_epochs.events[:, -1]))
+# print(nb_classes, "classes detected")
+
+multi_class = True if (nb_classes > 2) else False
+
+
+# https://mne.tools/stable/auto_tutorials/machine-learning/50_decoding.html#decoding-over-time
+# King & Dehaene:
+# https://mne.tools/stable/auto_examples/decoding/decoding_time_generalization_conditions.html
+from mne_decoding import time_resolved_decoding
+
+decoding_scores = time_resolved_decoding(pronounced_epochs)
+
+# from mne_utils import decoding_epochs
+from mne_utils import plotting_decoding_scores
+
+# decoding_scores = decoding_epochs(
+#     epochs=pronounced_epochs,
+#     # adding some temporal smoothing (kernel size in samples)
+#     kernel_size=None,
+#     # using all sensors if pca_components=None
+#     pca_components=None,
+#     # decoder can be "logistic" or "svm"
+#     decoder="svm",
+#     # binary or multi-class classification?
+#     multi_class=multi_class,
+#     cv=4,
+#     ncores=-1,
+#     verbose=True
+# )
+
+plotting_decoding_scores(
+    decoding_scores=decoding_scores,
+    x_ticks=pronounced_epochs.times,
+    chance_level=1/nb_classes,
+    stim_onset=0.0,
+    stim_offset=0.5,
+    plot_title="Decoding accuracy over time ('left' vs. 'right')",
+#     plot_title="Decoding accuracy over time (multi-class)",
+    # see sns themes at https://python-charts.com/seaborn/themes/
+    plotting_theme="ticks"
+)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# https://github.com/lnalborczyk/neurogam
+# https://github.com/lnalborczyk/brms_meeg
+# https://github.com/adamhaber/pybrms
+
+
+
+# import os
+# os.environ["RPY2_CFFI_MODE"] = "ABI"
+# import rpy2.robjects as robjects
+# from rpy2.robjects.packages import importr
+# from rpy2.robjects.conversion import localconverter
+# from rpy2.robjects import pandas2ri
+
+# neurogam = importr("neurogam")
+# long_df = pronounced_epochs.to_data_frame(long_format=True)
+
+# with localconverter(robjects.default_converter + pandas2ri.converter):
+#     long_df_r = robjects.conversion.py2rpy(long_df)
+
+# results = neurogam.testing_through_time(data=long_df_r, threshold=10)
+
+# print(results)
