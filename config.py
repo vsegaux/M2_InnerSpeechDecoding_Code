@@ -8,6 +8,9 @@ class ExperimentConfig:
     sessions: List[int] = field(default_factory=lambda: [1, 2, 3])
     test_condition: str = "PUD"  # Options: PUD, PLR, IUD, ILR
     
+    stim_onset: float = 0
+    stim_offset: float = 0.5
+
     t_start: float = -0.5
     t_end: float = 2.0
     lp_filter: Optional[float] = 40.0

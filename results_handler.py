@@ -1,0 +1,55 @@
+import matplotlib.pyplot as plt
+import seaborn as sns
+from pathlib import Path
+
+class ResultsHandler:
+    def __init__(self, config):
+        self.config = config
+        sns.set_theme(style="ticks")
+
+    def plot_group_results(self, df):
+        fig, ax = plt.subplots(1, figsize=(12, 6))
+        
+        ax.axhline(y=0.5, color="k", ls="--", label="Chance level") # TODO: get it from #classes
+        ax.axvline(x=self.config.stim_onset, color="k", ls="-") # plotting the stimulus onset
+        ax.axvline(x=self.config.stim_onset, color="k", ls="-") # and offset
+        ax.axvspan(self.config.stim_offset, self.config.stim_offset, alpha=0.1, color="black") # plotting the stimulus duration
+
+        # Per-subject plots
+        # sns.lineplot(
+        #     data=all_subj_df, x="time", y="score", units="subject", 
+        #     estimator=None, color="gray", alpha=0.3, ax=ax, lw=1,
+        # )
+        print("\nComputing average decoding accuracy")
+        sns.lineplot(
+            data=df, 
+            x="time", 
+            y="score", 
+            ax=ax,
+            lw=2, 
+            estimator="mean", 
+            errorbar=("ci", 95),
+            n_boot=1000,
+            label="Average accuracy"
+        )
+
+        ax.set_title(f"{self.config.test_condition}", size=14, weight=800)
+        ax.set_xlabel("Time (s)", size=12)
+        ax.set_ylabel("Decoding accuracy (AUC)", size=12)
+        plt.legend(loc="upper right")
+        plt.tight_layout()
+
+        if self.config.save_fig:
+            self._save_plot(fig)
+            
+        return fig
+
+    def _save_plot(self, fig):
+        save_dir = Path(self.config.results_path) / "figures"
+        save_dir.mkdir(parents=True, exist_ok=True)
+        
+        filename = f"decoding_{self.config.test_condition}_{self.config.classifier_type}_LP_{self.config.lp_filter}.png"
+        path = save_dir / filename
+        
+        print(f"\nSaving figure to: {path}")
+        fig.savefig(path, dpi=200)
