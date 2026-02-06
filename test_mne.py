@@ -1,20 +1,10 @@
-import mne
-import numpy as np
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-import numpy as np
-from sklearn.linear_model import LogisticRegression
-from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
 
 import pandas as pd
 import seaborn as sns
 
-from mne.decoding import (
-    SlidingEstimator,
-    cross_val_multiscore,
-)
 # TODO: Refactor?
 # TODO: SVM and Logistic
 # TODO: PCA
@@ -31,6 +21,7 @@ from mne.decoding import (
 
 from config import ExperimentConfig
 from data_handler import EEGDataLoader
+from analysis_handler import AnalysisHandler
 
 cfg = ExperimentConfig(
     subjects=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
@@ -48,34 +39,16 @@ cfg = ExperimentConfig(
 )
 
 data_loader = EEGDataLoader(cfg)
+analysis_class = AnalysisHandler(cfg)
 
 
 all_subj_data = []
-###################################### Extracting data for subject(s)
 for subject in cfg.subjects:
+
     epochs = data_loader.load_subject_epochs(subject)
-
-    ###################################### Time decoding
-    print(f"\nStarting time decoding")
-    clf = make_pipeline(StandardScaler(), LogisticRegression(solver="liblinear"))
-    time_decod = SlidingEstimator(clf, n_jobs=-1, scoring="roc_auc", verbose=True)
-    scores = cross_val_multiscore(time_decod, epochs.get_data(), epochs.events[:,-1], cv=cfg.cv_folds, n_jobs=-1, verbose=True)
-
-
-    ###################################### Saving score for later study
-    # print("\nSaving scores for current subject at: ", f"results/{cfg.test_condition}_{subj_n_str}_decoding_scores.npy")
-    # np.save(f"results/{cfg.test_condition}_{subj_n_str}_LP_{str(cfg.lp_filter)}_decoding_scores.npy", scores)
-
-
-    subj_mean_score = scores.mean(axis=0)
-
-
-    ###################################### Computing and displaying results
-    subj_df = pd.DataFrame({
-            "time": epochs.times,
-            "score": subj_mean_score,
-            "subject": subject
-        })
+    
+    subj_mean_score = analysis_class.run_decoding(epochs)
+    subj_df = analysis_class.format_results(subj_mean_score, epochs.times, subject)
 
     all_subj_data.append(subj_df)
 

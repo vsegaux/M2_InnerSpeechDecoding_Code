@@ -3,6 +3,8 @@ import numpy as np
 from pathlib import Path
 from config import ExperimentConfig
 
+# TODO: Provide options for caching data
+
 class EEGDataLoader:
     def __init__(self, config: ExperimentConfig):
         self.config = config
