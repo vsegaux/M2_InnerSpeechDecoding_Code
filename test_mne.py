@@ -29,39 +29,34 @@ from mne.decoding import (
 # https://github.com/adamhaber/pybrms
 
 
-###################################### Choosing program parameters
-SAVE_FIG = True
-SUBJECTS = [1,2,3,4,5,6,7,8,9,10]
-T_START = -0.5
-T_END = 2
-LP_FILTER_CF = 40
-TEST_CONDITION = "ILR" # PUD, PLR, IUD, ILR
-# TODO: make a dict?
+from config import ExperimentConfig
 
-###################################### Montage setup
-ADQUISITION_EQ = "biosemi128"
-# Get montage
-MONTAGE = mne.channels.make_standard_montage(ADQUISITION_EQ)
-
-
-# Données téléchargées depuis le drive:
-root_dir = Path.cwd() / "data"
-# Sampling rate
-# fs = 256
-
-SESS_ARR = [1,2,3]
+cfg = ExperimentConfig(
+    subjects=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    sessions= [1, 2, 3],
+    test_condition="PUD",
+    t_start=-0.5,
+    t_end=2,
+    lp_filter=40,
+    classifier_type="logistic",
+    cv_folds=4,
+    save_fig=True,
+    data_path= Path.cwd() / "data",
+    results_path= Path.cwd() / "results",
+    eeg_layout="biosemi128"
+)
 
 all_subj_data = []
 ###################################### Extracting data for subject(s)
-for subject in SUBJECTS:
+for subject in cfg.subjects:
     subj_n_str = f"sub-{str(subject).zfill(2)}"
 
     print(f"\nGetting data for {subj_n_str}")
 
     eeg_datas = []
     events = []
-    for session in SESS_ARR:
-        path_base = f"{root_dir}/derivatives/{subj_n_str}/ses-0{session}/{subj_n_str}_ses-0{session}"
+    for session in cfg.sessions:
+        path_base = f"{cfg.data_path}/derivatives/{subj_n_str}/ses-0{session}/{subj_n_str}_ses-0{session}"
 
         events_file_path = path_base + "_events.dat"
         eeg_file_path = path_base + "_eeg-epo.fif"
@@ -79,7 +74,7 @@ for subject in SUBJECTS:
     # J'ai essayé en utilisant qu'une seule session et ça donne des résultats très similaires, plus bruités comme attendu
     events_stacked = np.vstack([event for event in events])
 
-    eeg_stacked_data.set_montage(MONTAGE)
+    eeg_stacked_data.set_montage(mne.channels.make_standard_montage(cfg.eeg_layout))
 
 
     ###################################### Adjusting events labels
@@ -116,24 +111,24 @@ for subject in SUBJECTS:
 
     ###################################### Low pass filter
     # TODO: Save filtered data so it doen't compute it everytime.
-    if LP_FILTER_CF is not None:
-        print(f"\nApplying Low pass filter with cutting frequency: {LP_FILTER_CF}")
-        eeg_stacked_data = eeg_stacked_data.copy().filter(l_freq=None, h_freq=LP_FILTER_CF, n_jobs=-1, verbose=False)
+    if cfg.lp_filter is not None:
+        print(f"\nApplying Low pass filter with cutting frequency: {cfg.lp_filter}")
+        eeg_stacked_data = eeg_stacked_data.copy().filter(l_freq=None, h_freq=cfg.lp_filter, n_jobs=-1, verbose=False)
 
 
     ###################################### Cropping to desired time
-    print(f"\nCropping from {T_START}s to {T_END}s")
-    eeg_stacked_data = eeg_stacked_data.crop(tmin=T_START, tmax=T_END, include_tmax=True)
+    print(f"\nCropping from {cfg.t_start}s to {cfg.t_end}s")
+    eeg_stacked_data = eeg_stacked_data.crop(tmin=cfg.t_start, tmax=cfg.t_end, include_tmax=True)
 
 
     ###################################### Selecting only one condition, two classes
-    if TEST_CONDITION == "PUD":
+    if cfg.test_condition == "PUD":
         pronounced_epochs_UD = eeg_stacked_data["pronounced/up", "pronounced/down"]
-    elif TEST_CONDITION == "PLR":
+    elif cfg.test_condition == "PLR":
         pronounced_epochs_UD = eeg_stacked_data["pronounced/left", "pronounced/right"]
-    elif TEST_CONDITION == "IUD":
+    elif cfg.test_condition == "IUD":
         pronounced_epochs_UD = eeg_stacked_data["inner/up", "inner/down"]
-    elif TEST_CONDITION == "ILR":
+    elif cfg.test_condition == "ILR":
         pronounced_epochs_UD = eeg_stacked_data["inner/left", "inner/right"]
     else:
         print("Test condition should be one of the following string: PUD, PLR, IUD, ILR")
@@ -145,13 +140,13 @@ for subject in SUBJECTS:
     print(f"\nStarting time decoding")
     clf = make_pipeline(StandardScaler(), LogisticRegression(solver="liblinear"))
     time_decod = SlidingEstimator(clf, n_jobs=-1, scoring="roc_auc", verbose=True)
-    scores = cross_val_multiscore(time_decod, pronounced_epochs_UD.get_data(), pronounced_epochs_UD.events[:,-1], cv=4, n_jobs=-1, verbose=True)
+    scores = cross_val_multiscore(time_decod, pronounced_epochs_UD.get_data(), pronounced_epochs_UD.events[:,-1], cv=cfg.cv_folds, n_jobs=-1, verbose=True)
     print("\n")
 
 
     ###################################### Saving score for later study
-    print("\nSaving scores for current subject at: ", f"results/{TEST_CONDITION}_{subj_n_str}_decoding_scores.npy")
-    np.save(f"results/{TEST_CONDITION}_{subj_n_str}_LP_{str(LP_FILTER_CF)}_decoding_scores.npy", scores)
+    print("\nSaving scores for current subject at: ", f"results/{cfg.test_condition}_{subj_n_str}_decoding_scores.npy")
+    np.save(f"results/{cfg.test_condition}_{subj_n_str}_LP_{str(cfg.lp_filter)}_decoding_scores.npy", scores)
 
 
     subj_mean_score = scores.mean(axis=0)
@@ -196,14 +191,14 @@ sns.lineplot( # plotting the average decoding accuracy (over folds) with 95% con
 )
 
 # specifying axis labels
-ax.set_title(f"{TEST_CONDITION}", size=14, weight=800)
+ax.set_title(f"{cfg.test_condition}", size=14, weight=800)
 ax.set_xlabel("Time (s)", size=12)
 ax.set_ylabel("Decoding accuracy (AUC)", size=12)
 
 plt.legend(loc="upper right")
 plt.tight_layout()
-if SAVE_FIG:
-    fig_path = f"figures/decodingAcc_{TEST_CONDITION}_all_subj_Allsessions_LP_{str(LP_FILTER_CF)}.png"
+if cfg.save_fig:
+    fig_path = f"figures/decodingAcc_{cfg.test_condition}_all_subj_Allsessions_LP_{str(cfg.lp_filter)}.png"
     print(f"\nSaving figure to path: {fig_path}")
     plt.savefig(
         fname=fig_path,
