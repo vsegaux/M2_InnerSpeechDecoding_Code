@@ -15,6 +15,19 @@ from mne.decoding import (
     SlidingEstimator,
     cross_val_multiscore,
 )
+# TODO: Refactor?
+# TODO: SVM and Logistic
+# TODO: PCA
+
+# https://mne.tools/stable/auto_tutorials/machine-learning/50_decoding.html#decoding-over-time
+# King & Dehaene:
+# https://mne.tools/stable/auto_examples/decoding/decoding_time_generalization_conditions.html
+
+
+# https://github.com/lnalborczyk/neurogam
+# https://github.com/lnalborczyk/brms_meeg
+# https://github.com/adamhaber/pybrms
+
 
 ###################################### Choosing program parameters
 SAVE_FIG = True
