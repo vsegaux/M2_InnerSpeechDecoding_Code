@@ -39,7 +39,7 @@ root_dir = Path.cwd() / "data"
 SESS_ARR = [1,2,3]
 
 
-###################################### Extracting data for subject
+###################################### Extracting data for subject(s)
 eeg_datas = []
 events = []
 subj_n_str = f"sub-{str(SUBJ_N).zfill(2)}"
@@ -105,7 +105,9 @@ if LP_FILTER_CF is not None:
 
 
 ###################################### Cropping to desired time
+print(f"\nCropping from {T_START}s to {T_END}s")
 eeg_stacked_data = eeg_stacked_data.crop(tmin=T_START, tmax=T_END, include_tmax=True)
+
 
 ###################################### Selecting only one condition, two classes
 if TEST_CONDITION == "PUD":
@@ -123,9 +125,16 @@ else:
 # print(pronounced_epochs_UD.events) # OK ils semblent cohérents avec les tableaux d'au-dessus
 
 ###################################### Time decoding
+print(f"\nStarting time decoding")
 clf = make_pipeline(StandardScaler(), LogisticRegression(solver="liblinear"))
 time_decod = SlidingEstimator(clf, n_jobs=-1, scoring="roc_auc", verbose=True)
 scores = cross_val_multiscore(time_decod, pronounced_epochs_UD.get_data(), pronounced_epochs_UD.events[:,-1], cv=4, n_jobs=-1, verbose=True)
+print("\n")
+
+
+###################################### Saving score for later study
+print("\nSaving scores for current subject at: ", f"results/{TEST_CONDITION}_{subj_n_str}_decoding_scores.npy")
+np.save(f"results/{TEST_CONDITION}_{subj_n_str}_LP_{str(LP_FILTER_CF)}_decoding_scores.npy", scores)
 
 
 ###################################### Computing and displaying results
@@ -135,10 +144,8 @@ results_df["time"] = pronounced_epochs_UD.times
 results_df = pd.melt(results_df, id_vars="time", var_name="fold", value_name="score")
 results_df.head()
 
-# plotting theme
-sns.set_theme(style="ticks")
 
-
+sns.set_theme(style="ticks") # plotting theme
 fig, ax = plt.subplots(1, figsize=[12, 6]) # plotting using sns
 ax.axhline(y=0.5, color="k", ls="--", label="Chance level") # plotting the chance level
 ax.axvline(x=0, color="k", ls="-") # plotting the stimulus onset
