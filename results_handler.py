@@ -10,7 +10,7 @@ class ResultsHandler:
     def plot_group_results(self, df):
         fig, ax = plt.subplots(1, figsize=(12, 6))
         
-        ax.axhline(y=0.5, color="k", ls="--", label="Chance level") # TODO: get it from #classes
+        ax.axhline(y=0.5, color="k", ls="--", label="Chance level")
         ax.axvline(x=self.config.stim_onset, color="k", ls="-") # plotting the stimulus onset
         ax.axvline(x=self.config.stim_onset, color="k", ls="-") # and offset
         ax.axvspan(self.config.stim_offset, self.config.stim_offset, alpha=0.1, color="black") # plotting the stimulus duration
@@ -33,7 +33,7 @@ class ResultsHandler:
             label="Average accuracy"
         )
 
-        ax.set_title(f"{self.config.test_condition}", size=14, weight=800)
+        ax.set_title(f"{self.config.test_condition} - {self.config.classifier_type}", size=14, weight=800)
         ax.set_xlabel("Time (s)", size=12)
         ax.set_ylabel("Decoding accuracy (AUC)", size=12)
         plt.legend(loc="upper right")

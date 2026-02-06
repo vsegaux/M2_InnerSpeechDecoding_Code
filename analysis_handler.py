@@ -5,8 +5,6 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.svm import SVC
 from sklearn.pipeline import make_pipeline
 
-# TODO: Provide options for caching results
-
 ###################################### Saving score for later study
 # print("\nSaving scores for current subject at: ", f"results/{cfg.test_condition}_{subj_n_str}_decoding_scores.npy")
 # np.save(f"results/{cfg.test_condition}_{subj_n_str}_LP_{str(cfg.lp_filter)}_decoding_scores.npy", scores)
@@ -18,7 +16,7 @@ class AnalysisHandler:
         self.pipeline = self._build_pipeline()
 
     def _build_pipeline(self):
-        steps = [StandardScaler()] # TODO: explorer les alternatives?
+        steps = [StandardScaler()]
         
         if self.config.classifier_type.lower() == "logistic":
             steps.append(LogisticRegression(solver="liblinear"))

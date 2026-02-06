@@ -1,13 +1,11 @@
 from pathlib import Path
-
-import matplotlib.pyplot as plt
-
 import pandas as pd
-import seaborn as sns
 
-# TODO: Refactor?
-# TODO: SVM and Logistic
 # TODO: PCA
+# TODO: Caching data
+# TODO: Caching results
+# TODO: Explore on data preprocessing (standardScaler + rest)
+# TODO: Display chance level based on classes and not hardcoded value
 
 # https://mne.tools/stable/auto_tutorials/machine-learning/50_decoding.html#decoding-over-time
 # King & Dehaene:
@@ -31,7 +29,7 @@ cfg = ExperimentConfig(
     t_start=-0.5,
     t_end=2,
     lp_filter=40,
-    classifier_type="logistic",
+    classifier_type="svm",
     cv_folds=4,
     save_fig=True,
     data_path= Path.cwd() / "data",
@@ -54,8 +52,6 @@ for subject in cfg.subjects:
 
     all_subj_data.append(subj_df)
 
-
-###################################### Aggregating all subjects together
 all_subj_df = pd.concat(all_subj_data, ignore_index=True)
 
 
