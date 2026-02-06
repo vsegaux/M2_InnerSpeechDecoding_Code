@@ -1,0 +1,82 @@
+import mne
+import numpy as np
+from pathlib import Path
+from config import ExperimentConfig
+
+class EEGDataLoader:
+    def __init__(self, config: ExperimentConfig):
+        self.config = config
+        self.root_dir = Path(config.data_path)
+        self.montage = mne.channels.make_standard_montage(config.eeg_layout)
+        
+        self.event_id_map = {
+            "pronounced/up": 10, "pronounced/down": 11,
+            "pronounced/right": 12, "pronounced/left": 13,
+            "inner/up": 20, "inner/down": 21,
+            "inner/right": 22, "inner/left": 23,
+            "visualised/up": 30, "visualised/down": 31,
+            "visualised/right": 32, "visualised/left": 33
+        }
+
+    def _get_subject_path(self, subject_id: int, session_id: int) -> Path:
+        subj_str = f"sub-{str(subject_id).zfill(2)}"
+        sess_str = f"ses-0{session_id}"
+        return self.root_dir / "derivatives" / subj_str / sess_str / f"{subj_str}_{sess_str}"
+
+    def load_subject_epochs(self, subject_id: int) -> mne.Epochs:
+        print(f"\nLoading data for subj-{subject_id}")
+        all_epochs = []
+        all_events = []
+
+        for session in self.config.sessions:
+            path_prefix = self._get_subject_path(subject_id, session)
+            
+            epochs = mne.read_epochs(f"{path_prefix}_eeg-epo.fif", verbose="ERROR")
+            events = np.load(f"{path_prefix}_events.dat", allow_pickle=True)
+            
+            all_epochs.append(epochs)
+            all_events.append(events)
+
+        combined_epochs = mne.concatenate_epochs(all_epochs, add_offset=True, verbose="ERROR")
+        combined_events = np.vstack(all_events)
+        
+        combined_epochs.set_montage(self.montage)
+
+        print(f"\nUpdating events for subj-{subject_id}")
+        combined_epochs = self._update_events(combined_epochs, combined_events)
+
+        print(f"\nLow-pass filtering at {self.config.lp_filter}Hz and cropping from {self.config.t_start}s to {self.config.t_end}s for subj-{subject_id}")
+        combined_epochs = self._filter_and_crop(combined_epochs)
+        
+        return self._get_condition_epochs(combined_epochs)
+
+    def _update_events(self, epochs: mne.Epochs, events: np.ndarray) -> mne.Epochs:
+        new_events = events[:, 0:3].copy()
+        new_events[:, 2] = (new_events[:, 1]) + (new_events[:, 2] + 1) * 10
+        
+        epochs.events = new_events
+        epochs.event_id = self.event_id_map
+        
+        return epochs
+    
+    def _filter_and_crop(self, epochs: mne.Epochs) -> mne.Epochs:
+        if self.config.lp_filter:
+            epochs.filter(l_freq=None, h_freq=self.config.lp_filter, n_jobs=-1, verbose=False)
+
+        epochs.crop(tmin=self.config.t_start, tmax=self.config.t_end)
+        
+        return epochs
+
+    def _get_condition_epochs(self, epochs: mne.Epochs) -> mne.Epochs:
+        condition_map = {
+            "PUD": ["pronounced/up", "pronounced/down"],
+            "PLR": ["pronounced/left", "pronounced/right"],
+            "IUD": ["inner/up", "inner/down"],
+            "ILR": ["inner/left", "inner/right"]
+        }
+        
+        target_keys = condition_map.get(self.config.test_condition)
+        if not target_keys:
+            raise ValueError(f"Unknown condition: {self.config.test_condition}")
+            
+        return epochs[target_keys]
