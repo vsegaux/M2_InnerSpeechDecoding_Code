@@ -16,8 +16,16 @@ from mne.decoding import (
     cross_val_multiscore,
 )
 
+###################################### Choosing program parameters
+SAVE_FIG = True
+SUBJ_N = 1
+T_START = -0.5
+T_END = 2
+LP_FILTER_CF = 40
+TEST_CONDITION = "PUD" # PUD, PLR, IUD, ILR
+# TODO: make a dict?
 
-# Montage
+###################################### Montage setup
 ADQUISITION_EQ = "biosemi128"
 # Get montage
 MONTAGE = mne.channels.make_standard_montage(ADQUISITION_EQ)
@@ -26,17 +34,16 @@ MONTAGE = mne.channels.make_standard_montage(ADQUISITION_EQ)
 # Données téléchargées depuis le drive:
 root_dir = Path.cwd() / "data"
 # Sampling rate
-fs = 256
-t_start = -0.5
-t_end = 3
+# fs = 256
 
-SUBJ_N = 1
 SESS_ARR = [1,2,3]
-subj_n_str = f"sub-{str(SUBJ_N).zfill(2)}"
 
 
+###################################### Extracting data for subject
 eeg_datas = []
 events = []
+subj_n_str = f"sub-{str(SUBJ_N).zfill(2)}"
+
 for session in SESS_ARR:
     path_base = f"{root_dir}/derivatives/{subj_n_str}/ses-0{session}/{subj_n_str}_ses-0{session}"
 
@@ -56,9 +63,7 @@ eeg_stacked_data = mne.concatenate_epochs(
 # J'ai essayé en utilisant qu'une seule session et ça donne des résultats très similaires, plus bruités comme attendu
 events_stacked = np.vstack([event for event in events])
 
-
-# eeg_stacked_data.set_montage(MONTAGE)
-# eeg_stacked_data = eeg_stacked_data.crop(tmin=t_start, tmax=t_end, include_tmax=True)
+eeg_stacked_data.set_montage(MONTAGE)
 
 
 ###################################### Adjusting events labels
@@ -93,15 +98,34 @@ eeg_stacked_data.events = copied_events
 eeg_stacked_data.event_id = new_event_labels
 
 
+###################################### Low pass filter
+if LP_FILTER_CF is not None:
+    print(f"\nApplying Low pass filter with cutting frequency: {LP_FILTER_CF}")
+    eeg_stacked_data = eeg_stacked_data.copy().filter(l_freq=None, h_freq=LP_FILTER_CF, n_jobs=-1, verbose=False)
+
+
+###################################### Cropping to desired time
+eeg_stacked_data = eeg_stacked_data.crop(tmin=T_START, tmax=T_END, include_tmax=True)
+
 ###################################### Selecting only one condition, two classes
-pronounced_epochs_UD = eeg_stacked_data["pronounced/up", "pronounced/down"]
+if TEST_CONDITION == "PUD":
+    pronounced_epochs_UD = eeg_stacked_data["pronounced/up", "pronounced/down"]
+elif TEST_CONDITION == "PLR":
+    pronounced_epochs_UD = eeg_stacked_data["pronounced/left", "pronounced/right"]
+elif TEST_CONDITION == "IUD":
+    pronounced_epochs_UD = eeg_stacked_data["inner/up", "inner/down"]
+elif TEST_CONDITION == "ILR":
+    pronounced_epochs_UD = eeg_stacked_data["inner/left", "inner/right"]
+else:
+    print("Test condition should be one of the following string: PUD, PLR, IUD, ILR")
+    exit(1)
 # pronounced_epochs_LR = eeg_stacked_data["pronounced/left", "pronounced/right"]
 # print(pronounced_epochs_UD.events) # OK ils semblent cohérents avec les tableaux d'au-dessus
 
 ###################################### Time decoding
 clf = make_pipeline(StandardScaler(), LogisticRegression(solver="liblinear"))
-time_decod = SlidingEstimator(clf, n_jobs=8, scoring="roc_auc", verbose=True)
-scores = cross_val_multiscore(time_decod, pronounced_epochs_UD.get_data(), pronounced_epochs_UD.events[:,-1], cv=4, n_jobs=8, verbose=True)
+time_decod = SlidingEstimator(clf, n_jobs=-1, scoring="roc_auc", verbose=True)
+scores = cross_val_multiscore(time_decod, pronounced_epochs_UD.get_data(), pronounced_epochs_UD.events[:,-1], cv=4, n_jobs=-1, verbose=True)
 
 
 ###################################### Computing and displaying results
@@ -114,21 +138,15 @@ results_df.head()
 # plotting theme
 sns.set_theme(style="ticks")
 
-# plotting using sns
-fig, ax = plt.subplots(1, figsize=[12, 6])
 
-# plotting the chance level
-ax.axhline(y=0.5, color="k", ls="--", label="Chance level")
+fig, ax = plt.subplots(1, figsize=[12, 6]) # plotting using sns
+ax.axhline(y=0.5, color="k", ls="--", label="Chance level") # plotting the chance level
+ax.axvline(x=0, color="k", ls="-") # plotting the stimulus onset
+ax.axvline(x=0.5, color="k", ls="-") # and offset
+ax.axvspan(0, 0.5, alpha=0.1, color="black") # plotting the stimulus duration
 
-# plotting the stimulus onset and offset
-ax.axvline(x=0, color="k", ls="-")
-ax.axvline(x=0.5, color="k", ls="-")
 
-# plotting the stimulus duration
-ax.axvspan(0, 0.5, alpha=0.1, color="black")
-
-# plotting the average decoding accuracy (over folds) with 95% confidence interval
-sns.lineplot(
+sns.lineplot( # plotting the average decoding accuracy (over folds) with 95% confidence interval
     data=results_df, x="time", y="score", ax=ax, lw=2,
     estimator="mean", errorbar=("ci", 95), n_boot=1000, label="Average accuracy"
 )
@@ -140,9 +158,12 @@ ax.set_ylabel("Decoding accuracy (AUC)", size=12)
 
 plt.legend(loc="upper right")
 plt.tight_layout()
-plt.savefig(
-    fname="figures/decoding_acc_Up_DOWN_subj_01_session_123.png",
-    dpi=200
-)
+if SAVE_FIG:
+    fig_path = f"figures/decodingAcc_{TEST_CONDITION}_{subj_n_str}_Allsessions_LP_{str(LP_FILTER_CF)}.png"
+    print(f"\nSaving figure to path: {fig_path}")
+    plt.savefig(
+        fname=fig_path,
+        dpi=200
+    )
 # plt.show()
 
