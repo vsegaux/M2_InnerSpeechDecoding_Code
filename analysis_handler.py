@@ -3,6 +3,7 @@ import pandas as pd
 from mne.decoding import SlidingEstimator, cross_val_multiscore
 from sklearn.preprocessing import StandardScaler
 from sklearn.linear_model import LogisticRegression
+from sklearn.multiclass import OneVsRestClassifier
 from sklearn.svm import SVC
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 from sklearn.decomposition import PCA
@@ -20,24 +21,35 @@ class AnalysisHandler:
         self.pipeline = self._build_pipeline()
 
     def _build_pipeline(self):
+
+        multi_class = False if self.config.class_per_condition[self.config.test_condition] == 2 else True
+
         steps = [StandardScaler()]
 
         if self.config.pca_components is not None:
             steps.append(PCA(n_components=self.config.pca_components))
         
         if self.config.classifier_type.lower() == "logistic":
-            steps.append(LogisticRegression(solver="liblinear"))
+            if multi_class:
+                steps.append(OneVsRestClassifier(LogisticRegression(solver="liblinear")))
+            else:
+                steps.append(LogisticRegression(solver="liblinear"))
+
         elif self.config.classifier_type.lower() == "svm":
-            shape = "ovo" if self.config.class_per_condition[self.config.test_condition] == 2 else "ovr"
+            shape = "ovr" if multi_class else "ovo"
             steps.append(SVC(kernel='linear', decision_function_shape=shape))
+
         elif self.config.classifier_type.lower() == "lda":
             steps.append(LinearDiscriminantAnalysis(solver="svd"))
+
         else:
             raise ValueError(f"Unsupported classifier: {self.config.classifier_type}")
             
         return make_pipeline(*steps)
 
     def run_decoding(self, epochs):
+
+        multi_class = False if self.config.class_per_condition[self.config.test_condition] == 2 else True
 
         if self.config.hilbert == True:
             print(f"\nApplying Hilbert transform")
@@ -60,7 +72,7 @@ class AnalysisHandler:
         time_decod = SlidingEstimator(
             self.pipeline, 
             n_jobs=1, 
-            scoring= "roc_auc" if self.config.class_per_condition[self.config.test_condition] == 2 else "accuracy", 
+            scoring= "accuracy" if multi_class else "roc_auc", 
             verbose=True
         )
 
