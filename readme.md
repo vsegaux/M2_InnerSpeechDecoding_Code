@@ -9,9 +9,6 @@ git clone https://github.com/N-Nieto/Inner_Speech_Dataset.git
 
 # Scripts
 
-- exploration.py (Inner_Speech_Dataset exploration tutorial adaptation)
-- mne_explore.py (Starting dataset importation with MNE)
-
 # Useful commands
 
 ## Environment management

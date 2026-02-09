@@ -4,6 +4,8 @@ import pandas as pd
 # TODO: Caching results
 # TODO: Explore on data preprocessing (standardScaler + rest)
 # TODO: file + figure name handler function
+# TODO: One result folder/grid-search -> Automatic creation + naming with timestamp
+    # + Copy of the initial configuration file for reprocutability
 
 # TODO: Grid-search pour les hyperparamètres
     # Data
