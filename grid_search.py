@@ -4,15 +4,16 @@ from data_handler import EEGDataLoader
 from analysis_handler import AnalysisHandler
 from results_handler import ResultsHandler
 import gc
+from tqdm import tqdm
 
-config_generator = Configuration.from_grid_json("./parameters/grid_search.json")
+configs = list(Configuration.from_grid_json("./parameters/grid_search.json"))
 
 grid_results_summary = []
 
-for run_idx, cfg in enumerate(config_generator):
+for run_idx, cfg in enumerate(tqdm(configs, desc="Grid Search")):
     gc.collect() # garbage collector
-    print(f"\n--- RUNNING TRIAL {run_idx + 1} ---")
-    print(cfg)
+    # tqdm.write(f"\n--- RUNNING TRIAL {run_idx + 1} ---")
+    if cfg.DBG: print(cfg)
 
     data_loader = EEGDataLoader(cfg)
     analysis_class = AnalysisHandler(cfg)
@@ -20,7 +21,7 @@ for run_idx, cfg in enumerate(config_generator):
 
     all_subj_data = []
     
-    for subject in cfg.subjects:
+    for subject in tqdm(cfg.subjects, desc=f"Current trial ({run_idx+1})", leave=False):
         try:
             epochs = data_loader.load_subject_epochs(subject)
             subj_mean_score = analysis_class.run_decoding(epochs)

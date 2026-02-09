@@ -52,7 +52,7 @@ class AnalysisHandler:
         multi_class = False if self.config.class_per_condition[self.config.test_condition] == 2 else True
 
         if self.config.hilbert == True:
-            print(f"\nApplying Hilbert transform")
+            if self.config.DBG: print(f"\nApplying Hilbert transform")
             epochs = epochs.apply_hilbert(picks=None,
                                           n_jobs=-1,
                                           n_fft=None,
@@ -67,7 +67,7 @@ class AnalysisHandler:
 
         y = epochs.events[:, -1]
         
-        print(f"\nStarting time decoding with classifier: {self.config.classifier_type.upper()}")
+        if self.config.DBG: print(f"\nStarting time decoding with classifier: {self.config.classifier_type.upper()}")
         
         time_decod = SlidingEstimator(
             self.pipeline, 
@@ -83,7 +83,6 @@ class AnalysisHandler:
             verbose=False
         )
         
-        # print("\n") # To prevent the next print from landing inside the loading bars...
         return scores.mean(axis=0)
 
     def format_results(self, scores, times, subject_id):

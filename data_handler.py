@@ -24,7 +24,7 @@ class EEGDataLoader:
         return self.root_dir / "derivatives" / subj_str / sess_str / f"{subj_str}_{sess_str}"
 
     def load_subject_epochs(self, subject_id: int) -> mne.Epochs:
-        print(f"\nLoading data for subj-{subject_id}")
+        if self.config.DBG: print(f"\nLoading data for subj-{subject_id}")
         all_epochs = []
         all_events = []
 
@@ -42,10 +42,10 @@ class EEGDataLoader:
         
         combined_epochs.set_montage(self.montage)
 
-        print(f"\nUpdating events for subj-{subject_id}")
+        if self.config.DBG: print(f"\nUpdating events for subj-{subject_id}")
         combined_epochs = self._update_events(combined_epochs, combined_events)
 
-        print(f"\nLow-pass filtering at {self.config.lp_filter}Hz and cropping from {self.config.t_start}s to {self.config.t_end}s for subj-{subject_id}")
+        if self.config.DBG: print(f"\nLow-pass filtering at {self.config.lp_filter}Hz and cropping from {self.config.t_start}s to {self.config.t_end}s for subj-{subject_id}")
         combined_epochs = self._filter_and_crop(combined_epochs)
         
         return self._get_condition_epochs(combined_epochs)

@@ -28,6 +28,8 @@ class Configuration:
 
     eeg_layout: str = "biosemi128"
 
+    DBG: bool = False
+
     class_per_condition: dict = field(default_factory=lambda: {
         "PUD": 2,
         "PLR": 2,

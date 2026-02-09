@@ -23,7 +23,7 @@ class ResultsHandler:
         #     data=all_subj_df, x="time", y="score", units="subject", 
         #     estimator=None, color="gray", alpha=0.3, ax=ax, lw=1,
         # )
-        print("\nComputing average decoding accuracy")
+        if self.config.DBG: print("\nComputing average decoding accuracy")
         sns.lineplot(
             data=df, 
             x="time", 
@@ -54,7 +54,7 @@ class ResultsHandler:
         filename = f"{self.config.test_condition}_{self.config.classifier_type}_LP_{self.config.lp_filter}_{f"PCA {str(self.config.pca_components)}" if self.config.pca_components is not None else ""}_{"hilbert" if self.config.hilbert else ""}.png"
         path = save_dir / filename
         
-        print(f"\nSaving figure to: {path}")
+        if self.config.DBG: print(f"\nSaving figure to: {path}")
         fig.savefig(path, dpi=200)
 
     def compute_AUC_above(self, results_df):
