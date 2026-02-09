@@ -59,7 +59,6 @@ class Configuration:
         return Configuration(**data)
 
     def to_json(self, file_path: str):
-        # We filter out the 'init=False' fields to keep the JSON clean
         data = {k: v for k, v in self.__dict__.items() if k != 'class_per_condition'}
         with open(file_path, 'w') as f:
             json.dump(data, f, indent=4)

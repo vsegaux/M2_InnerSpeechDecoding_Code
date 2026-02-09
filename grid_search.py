@@ -14,6 +14,7 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Grid Search")):
     gc.collect() # garbage collector
     # tqdm.write(f"\n--- RUNNING TRIAL {run_idx + 1} ---")
     if cfg.DBG: print(cfg)
+    cfg.to_json(f"./results/config_{run_idx}.json")
 
     data_loader = EEGDataLoader(cfg)
     analysis_class = AnalysisHandler(cfg)
