@@ -33,7 +33,7 @@ from analysis_handler import AnalysisHandler
 from results_handler import ResultsHandler
 
 cfg = ExperimentConfig(
-    subjects=[1], # 2, 3, 4, 5, 6, 7, 8, 9, 10
+    subjects= [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
     sessions= [1, 2, 3],
     test_condition="PUDLR",
     t_start=-0.5,

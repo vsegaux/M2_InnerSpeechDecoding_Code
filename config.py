@@ -15,7 +15,7 @@ class ExperimentConfig:
     t_end: float = 2.0
     lp_filter: Optional[float] = 40.0
     
-    classifier_type: str = "logistic"  # Options: "logistic", "svm"
+    classifier_type: str = "logistic"  # Options: "logistic", "svm", "lda"
     cv_folds: int = 4
     
     save_fig: bool = True
