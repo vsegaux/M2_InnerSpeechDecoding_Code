@@ -72,11 +72,13 @@ class EEGDataLoader:
             "PUD": ["pronounced/up", "pronounced/down"],
             "PLR": ["pronounced/left", "pronounced/right"],
             "IUD": ["inner/up", "inner/down"],
-            "ILR": ["inner/left", "inner/right"]
+            "ILR": ["inner/left", "inner/right"],
+            "PUDLR": ["pronounced"],
+            "IUDLR": ["inner"]
         }
         
         target_keys = condition_map.get(self.config.test_condition)
         if not target_keys:
-            raise ValueError(f"Unknown condition: {self.config.test_condition}")
+            raise ValueError(f"Unknown condition: {self.config.test_condition}\nPossible conditions are : {[key for key in condition_map.keys()]}")
             
         return epochs[target_keys]

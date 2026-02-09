@@ -21,7 +21,8 @@ class AnalysisHandler:
         if self.config.classifier_type.lower() == "logistic":
             steps.append(LogisticRegression(solver="liblinear"))
         elif self.config.classifier_type.lower() == "svm":
-            steps.append(SVC(kernel='linear', decision_function_shape="ovo")) # TODO 'ovo for 2 classes, 'ovr' for more
+            shape = "ovo" if self.config.class_per_condition[self.config.test_condition] == 2 else "ovr"
+            steps.append(SVC(kernel='linear', decision_function_shape=shape))
         else:
             raise ValueError(f"Unsupported classifier: {self.config.classifier_type}")
             
@@ -36,7 +37,7 @@ class AnalysisHandler:
         time_decod = SlidingEstimator(
             self.pipeline, 
             n_jobs=1, 
-            scoring="roc_auc", 
+            scoring= "roc_auc" if self.config.class_per_condition[self.config.test_condition] == 2 else "accuracy", 
             verbose=True
         )
 

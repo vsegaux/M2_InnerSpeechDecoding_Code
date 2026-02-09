@@ -10,10 +10,11 @@ class ResultsHandler:
     def plot_group_results(self, df):
         fig, ax = plt.subplots(1, figsize=(12, 6))
         
-        ax.axhline(y=0.5, color="k", ls="--", label="Chance level")
+        ax.axhline(y=(1.0/self.config.class_per_condition[self.config.test_condition]),
+                   color="k", ls="--", label="Chance level")
         ax.axvline(x=self.config.stim_onset, color="k", ls="-") # plotting the stimulus onset
-        ax.axvline(x=self.config.stim_onset, color="k", ls="-") # and offset
-        ax.axvspan(self.config.stim_offset, self.config.stim_offset, alpha=0.1, color="black") # plotting the stimulus duration
+        ax.axvline(x=self.config.stim_offset, color="k", ls="-") # and offset
+        ax.axvspan(self.config.stim_onset, self.config.stim_offset, alpha=0.1, color="black") # plotting the stimulus duration
 
         # Per-subject plots
         # sns.lineplot(

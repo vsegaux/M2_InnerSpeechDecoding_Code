@@ -5,7 +5,17 @@ import pandas as pd
 # TODO: Caching data
 # TODO: Caching results
 # TODO: Explore on data preprocessing (standardScaler + rest)
-# TODO: Display chance level based on classes and not hardcoded value
+
+# TODO: Grid-search pour les hyperparamètres
+    # Data
+        # LP frequency/OFF
+        # HP Frequency/OFF
+        # Normalisation (common avg, autre?)
+    # Analysis
+        # EEG ou PCA
+        # Classifier (SVM, Logistic, LDA, autre?)
+        # Hilbert ON/OFF
+    
 
 # https://mne.tools/stable/auto_tutorials/machine-learning/50_decoding.html#decoding-over-time
 # King & Dehaene:
@@ -23,9 +33,9 @@ from analysis_handler import AnalysisHandler
 from results_handler import ResultsHandler
 
 cfg = ExperimentConfig(
-    subjects=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    subjects=[1], # 2, 3, 4, 5, 6, 7, 8, 9, 10
     sessions= [1, 2, 3],
-    test_condition="PUD",
+    test_condition="PUDLR",
     t_start=-0.5,
     t_end=2,
     lp_filter=40,
