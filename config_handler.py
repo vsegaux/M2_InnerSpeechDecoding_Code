@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field, fields
 from typing import List, Optional
 import json
+import itertools
 
 @dataclass
 class Configuration:
@@ -36,7 +37,7 @@ class Configuration:
         "IUDLR": 4,
     })
 
-    def __str__(self):
+    def __str__(self): # Better ptint
         header = f"{' CONFIGURATION ':=^30}"
         footer = "=" * 30
         
@@ -60,3 +61,17 @@ class Configuration:
         data = {k: v for k, v in self.__dict__.items() if k != 'class_per_condition'}
         with open(file_path, 'w') as f:
             json.dump(data, f, indent=4)
+
+    @classmethod
+    def from_grid_json(cls, file_path: str):
+        with open(file_path, 'r') as f:
+            grid_data = json.load(f)
+
+        keys = grid_data.keys()
+        # 'subjects' and 'sessions' are lists but need to be kept as they are.
+        # parsing the rest of the list parameters to create a grid search array
+        values = [v if isinstance(v, list) and k != "subjects" and k != "sessions" else [v] 
+                  for k, v in grid_data.items()]
+
+        for combination in itertools.product(*values):
+            yield cls(**dict(zip(keys, combination)))

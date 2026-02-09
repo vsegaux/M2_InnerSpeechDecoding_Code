@@ -56,7 +56,7 @@ class AnalysisHandler:
             epochs = epochs.apply_hilbert(picks=None,
                                           n_jobs=-1,
                                           n_fft=None,
-                                          verbose=True)
+                                          verbose=False)
             X_complex = epochs.get_data()
             real_part = np.real(X_complex)
             imag_part = np.imag(X_complex)
@@ -73,17 +73,17 @@ class AnalysisHandler:
             self.pipeline, 
             n_jobs=1, 
             scoring= "accuracy" if multi_class else "roc_auc", 
-            verbose=True
+            verbose=False
         )
 
         scores = cross_val_multiscore(
             time_decod, X, y, 
             cv=self.config.cv_folds, 
             n_jobs=-1,
-            verbose=True
+            verbose=False
         )
         
-        print("\n") # To prevent the next print from landing inside the loading bars...
+        # print("\n") # To prevent the next print from landing inside the loading bars...
         return scores.mean(axis=0)
 
     def format_results(self, scores, times, subject_id):

@@ -1,0 +1,58 @@
+import pandas as pd
+from config_handler import Configuration
+from data_handler import EEGDataLoader
+from analysis_handler import AnalysisHandler
+from results_handler import ResultsHandler
+import gc
+
+config_generator = Configuration.from_grid_json("./parameters/grid_search.json")
+
+grid_results_summary = []
+
+for run_idx, cfg in enumerate(config_generator):
+    gc.collect() # garbage collector
+    print(f"\n--- RUNNING TRIAL {run_idx + 1} ---")
+    print(cfg)
+
+    data_loader = EEGDataLoader(cfg)
+    analysis_class = AnalysisHandler(cfg)
+    results_class = ResultsHandler(cfg)
+
+    all_subj_data = []
+    
+    for subject in cfg.subjects:
+        try:
+            epochs = data_loader.load_subject_epochs(subject)
+            subj_mean_score = analysis_class.run_decoding(epochs)
+            subj_df = analysis_class.format_results(subj_mean_score, epochs.times, subject)
+            all_subj_data.append(subj_df)
+
+            del epochs
+        except Exception as e:
+            print(f"Error processing Subject {subject} in Run {run_idx}: {e}")
+
+    trial_df = pd.concat(all_subj_data, ignore_index=True)
+    # trial_df columns:
+    # [time|score|subject|condition]
+
+    figure = results_class.plot_group_results(trial_df)
+
+    max_acc = trial_df.groupby("time")["score"].mean().max()
+    auc_above = results_class.compute_AUC_above(trial_df)
+
+    # TODO: Add parameter of interest here when they'll be added
+    grid_results_summary.append({
+        "run": run_idx,
+        "lp_filter": cfg.lp_filter,
+        "classifier": cfg.classifier_type,
+        "pca": cfg.pca_components,
+        "hilbert": cfg.hilbert,
+        "max_acc": max_acc,
+        "AUC_above": auc_above
+    })
+
+summary_df = pd.DataFrame(grid_results_summary)
+print("\n--- GRID SEARCH SUMMARY ---")
+print(summary_df.sort_values(by="AUC_above", ascending=False))
+
+summary_df.to_csv("./results/GS.csv", index=False)

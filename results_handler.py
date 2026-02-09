@@ -2,6 +2,7 @@ from config_handler import Configuration
 import matplotlib.pyplot as plt
 import seaborn as sns
 from pathlib import Path
+import numpy as np
 
 class ResultsHandler:
     def __init__(self, config: Configuration):
@@ -55,3 +56,9 @@ class ResultsHandler:
         
         print(f"\nSaving figure to: {path}")
         fig.savefig(path, dpi=200)
+
+    def compute_AUC_above(self, results_df):
+        mean_trace = results_df.groupby("time")["score"].mean()
+        above_chance = (mean_trace.values - (1.0/self.config.class_per_condition[self.config.test_condition])).clip(min=0)
+        auc_above = np.trapezoid(above_chance, mean_trace.index.values)
+        return auc_above
