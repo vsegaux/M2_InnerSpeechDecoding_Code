@@ -6,7 +6,7 @@ from results_handler import ResultsHandler
 import gc
 from tqdm import tqdm
 
-configs = list(Configuration.from_grid_json("./parameters/grid_search_LR.json"))
+configs = list(Configuration.from_grid_json("./parameters/grid_search_Inner.json"))
 
 grid_results_summary = []
 
