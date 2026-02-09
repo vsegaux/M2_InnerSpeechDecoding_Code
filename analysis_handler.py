@@ -1,3 +1,4 @@
+from config_handler import Configuration
 import pandas as pd
 from mne.decoding import SlidingEstimator, cross_val_multiscore
 from sklearn.preprocessing import StandardScaler
@@ -14,7 +15,7 @@ import numpy as np
 
 
 class AnalysisHandler:
-    def __init__(self, config):
+    def __init__(self, config: Configuration):
         self.config = config
         self.pipeline = self._build_pipeline()
 

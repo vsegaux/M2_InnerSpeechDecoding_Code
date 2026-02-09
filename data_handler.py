@@ -1,10 +1,10 @@
 import mne
 import numpy as np
 from pathlib import Path
-from config import ExperimentConfig
+from config_handler import Configuration
 
 class EEGDataLoader:
-    def __init__(self, config: ExperimentConfig):
+    def __init__(self, config: Configuration):
         self.config = config
         self.root_dir = Path(config.data_path)
         self.montage = mne.channels.make_standard_montage(config.eeg_layout)

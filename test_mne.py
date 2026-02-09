@@ -26,27 +26,13 @@ import pandas as pd
 # https://github.com/adamhaber/pybrms
 
 
-from config import ExperimentConfig
+from config_handler import Configuration
 from data_handler import EEGDataLoader
 from analysis_handler import AnalysisHandler
 from results_handler import ResultsHandler
 
-cfg = ExperimentConfig(
-    subjects= [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-    sessions= [1, 2, 3],
-    test_condition="PUDLR",
-    t_start=-0.5,
-    t_end=2,
-    lp_filter=40,
-    classifier_type="svm",
-    cv_folds=4,
-    pca_components=None,
-    hilbert=True,
-    save_fig=True,
-    data_path= Path.cwd() / "data",
-    results_path= Path.cwd() / "results",
-    eeg_layout="biosemi128"
-)
+cfg = Configuration.from_json("./parameters/default.json")
+print(cfg)
 
 data_loader = EEGDataLoader(cfg)
 analysis_class = AnalysisHandler(cfg)

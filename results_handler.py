@@ -1,9 +1,10 @@
+from config_handler import Configuration
 import matplotlib.pyplot as plt
 import seaborn as sns
 from pathlib import Path
 
 class ResultsHandler:
-    def __init__(self, config):
+    def __init__(self, config: Configuration):
         self.config = config
         sns.set_theme(style="ticks")
 
@@ -49,7 +50,7 @@ class ResultsHandler:
         save_dir = Path(self.config.results_path) / "figures"
         save_dir.mkdir(parents=True, exist_ok=True)
         
-        filename = f"decoding_{self.config.test_condition}_{self.config.classifier_type}_LP_{self.config.lp_filter}_{f"PCA {str(self.config.pca_components)}" if self.config.pca_components is not None else ""}_{"hilbert" if self.config.hilbert else ""}.png"
+        filename = f"{self.config.test_condition}_{self.config.classifier_type}_LP_{self.config.lp_filter}_{f"PCA {str(self.config.pca_components)}" if self.config.pca_components is not None else ""}_{"hilbert" if self.config.hilbert else ""}.png"
         path = save_dir / filename
         
         print(f"\nSaving figure to: {path}")
