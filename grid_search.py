@@ -22,7 +22,7 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Grid Search")):
 
     all_subj_data = []
     
-    for subject in tqdm(cfg.subjects, desc=f"Current trial ({run_idx+1})", leave=False):
+    for subject in tqdm(cfg.subjects, desc=f"Current trial ({run_idx})", leave=False):
         try:
             epochs = data_loader.load_subject_epochs(subject)
             subj_mean_score = analysis_class.run_decoding(epochs)

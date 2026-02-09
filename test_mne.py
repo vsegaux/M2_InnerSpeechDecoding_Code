@@ -3,13 +3,14 @@ import pandas as pd
 # TODO: Caching data
 # TODO: Caching results
 # TODO: Explore on data preprocessing (standardScaler + rest)
+# TODO: file + figure name handler function
 
 # TODO: Grid-search pour les hyperparamètres
     # Data
         # LP frequency/OFF
         # HP Frequency/OFF
         # Normalisation (common avg, autre?)
-    # Analysis
+    # Analysis -> DONE
         # EEG ou PCA
         # Classifier (SVM, Logistic, LDA, autre?)
         # Hilbert ON/OFF
