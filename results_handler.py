@@ -1,4 +1,6 @@
 from config_handler import Configuration
+import matplotlib
+matplotlib.use("Agg") # To prevent the .close() from crashing when not in main thread
 import matplotlib.pyplot as plt
 import seaborn as sns
 from pathlib import Path
@@ -44,8 +46,8 @@ class ResultsHandler:
 
         if self.config.save_fig:
             self._save_plot(fig)
-            
-        return fig
+
+        plt.close()
 
     def _save_plot(self, fig):
         save_dir = Path(self.config.results_path) / "figures"

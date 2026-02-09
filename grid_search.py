@@ -6,7 +6,7 @@ from results_handler import ResultsHandler
 import gc
 from tqdm import tqdm
 
-configs = list(Configuration.from_grid_json("./parameters/grid_search.json"))
+configs = list(Configuration.from_grid_json("./parameters/grid_search_LR.json"))
 
 grid_results_summary = []
 
@@ -37,7 +37,7 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Grid Search")):
     # trial_df columns:
     # [time|score|subject|condition]
 
-    figure = results_class.plot_group_results(trial_df)
+    results_class.plot_group_results(trial_df)
 
     max_acc = trial_df.groupby("time")["score"].mean().max()
     auc_above = results_class.compute_AUC_above(trial_df)

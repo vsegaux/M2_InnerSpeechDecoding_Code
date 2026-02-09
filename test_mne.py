@@ -52,6 +52,4 @@ for subject in cfg.subjects:
 all_subj_df = pd.concat(all_subj_data, ignore_index=True)
 
 
-figure = results_class.plot_group_results(all_subj_df)
-
-# figure.show()
+results_class.plot_group_results(all_subj_df)
