@@ -4,6 +4,7 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.linear_model import LogisticRegression
 from sklearn.svm import SVC
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
+from sklearn.decomposition import PCA
 from sklearn.pipeline import make_pipeline
 
 ###################################### Saving score for later study
@@ -18,13 +19,16 @@ class AnalysisHandler:
 
     def _build_pipeline(self):
         steps = [StandardScaler()]
+
+        if self.config.pca_components is not None:
+            steps.append(PCA(n_components=self.config.pca_components))
         
         if self.config.classifier_type.lower() == "logistic":
             steps.append(LogisticRegression(solver="liblinear"))
         elif self.config.classifier_type.lower() == "svm":
             shape = "ovo" if self.config.class_per_condition[self.config.test_condition] == 2 else "ovr"
             steps.append(SVC(kernel='linear', decision_function_shape=shape))
-        if self.config.classifier_type.lower() == "lda":
+        elif self.config.classifier_type.lower() == "lda":
             steps.append(LinearDiscriminantAnalysis(solver="svd"))
         else:
             raise ValueError(f"Unsupported classifier: {self.config.classifier_type}")

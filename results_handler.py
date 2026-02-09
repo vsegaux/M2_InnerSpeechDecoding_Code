@@ -49,7 +49,7 @@ class ResultsHandler:
         save_dir = Path(self.config.results_path) / "figures"
         save_dir.mkdir(parents=True, exist_ok=True)
         
-        filename = f"decoding_{self.config.test_condition}_{self.config.classifier_type}_LP_{self.config.lp_filter}.png"
+        filename = f"decoding_{self.config.test_condition}_{self.config.classifier_type}_LP_{self.config.lp_filter}_PCA_{str(self.config.pca_components)}.png"
         path = save_dir / filename
         
         print(f"\nSaving figure to: {path}")
