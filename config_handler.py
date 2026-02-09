@@ -59,7 +59,7 @@ class Configuration:
         return Configuration(**data)
 
     def to_json(self, file_path: str):
-        data = {k: v for k, v in self.__dict__.items() if k != 'class_per_condition'}
+        data = {k: v for k, v in self.__dict__.items() if k != 'class_per_condition' and k != 'subjects' and k != 'sessions'}
         with open(file_path, 'w') as f:
             json.dump(data, f, indent=4)
 

@@ -42,6 +42,8 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Grid Search")):
     max_acc = trial_df.groupby("time")["score"].mean().max()
     auc_above = results_class.compute_AUC_above(trial_df)
 
+    tqdm.write(f"Trial {run_idx:<2} | AUC_above: {auc_above:.3f} | Max Accuracy: {max_acc:.2f}") 
+
     # TODO: Add parameter of interest here when they'll be added
     grid_results_summary.append({
         "run": run_idx,
