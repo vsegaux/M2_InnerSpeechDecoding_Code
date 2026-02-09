@@ -6,6 +6,7 @@ from sklearn.svm import SVC
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 from sklearn.decomposition import PCA
 from sklearn.pipeline import make_pipeline
+import numpy as np
 
 ###################################### Saving score for later study
 # print("\nSaving scores for current subject at: ", f"results/{cfg.test_condition}_{subj_n_str}_decoding_scores.npy")
@@ -36,7 +37,21 @@ class AnalysisHandler:
         return make_pipeline(*steps)
 
     def run_decoding(self, epochs):
-        X = epochs.get_data()
+
+        if self.config.hilbert == True:
+            print(f"\nApplying Hilbert transform")
+            epochs = epochs.apply_hilbert(picks=None,
+                                          n_jobs=-1,
+                                          n_fft=None,
+                                          verbose=True)
+            X_complex = epochs.get_data()
+            real_part = np.real(X_complex)
+            imag_part = np.imag(X_complex)
+
+            X = np.concatenate([real_part, imag_part], axis=1)
+        else:
+            X = epochs.get_data()
+
         y = epochs.events[:, -1]
         
         print(f"\nStarting time decoding with classifier: {self.config.classifier_type.upper()}")

@@ -18,6 +18,7 @@ class ExperimentConfig:
     classifier_type: str = "logistic"  # Options: "logistic", "svm", "lda"
     cv_folds: int = 4
     pca_components: Optional[float] = 0.95 # the amount of variance that needs to be explained is greater than the percentage specified
+    hilbert: bool = True
     
     save_fig: bool = True
     data_path: str = "./data"

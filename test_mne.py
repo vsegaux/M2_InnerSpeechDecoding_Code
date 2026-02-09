@@ -1,7 +1,6 @@
 from pathlib import Path
 import pandas as pd
 
-# TODO: PCA
 # TODO: Caching data
 # TODO: Caching results
 # TODO: Explore on data preprocessing (standardScaler + rest)
@@ -41,7 +40,8 @@ cfg = ExperimentConfig(
     lp_filter=40,
     classifier_type="svm",
     cv_folds=4,
-    pca_components=0.95,
+    pca_components=None,
+    hilbert=True,
     save_fig=True,
     data_path= Path.cwd() / "data",
     results_path= Path.cwd() / "results",

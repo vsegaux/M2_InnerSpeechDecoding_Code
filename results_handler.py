@@ -34,7 +34,7 @@ class ResultsHandler:
             label="Average accuracy"
         )
 
-        ax.set_title(f"{self.config.test_condition} - {self.config.classifier_type}", size=14, weight=800)
+        ax.set_title(f"{self.config.test_condition} - {self.config.classifier_type} - {f"PCA {str(self.config.pca_components)}" if self.config.pca_components is not None else ""} - {"hilbert" if self.config.hilbert else ""}", size=14, weight=800)
         ax.set_xlabel("Time (s)", size=12)
         ax.set_ylabel("Decoding accuracy (AUC)", size=12)
         plt.legend(loc="upper right")
@@ -49,7 +49,7 @@ class ResultsHandler:
         save_dir = Path(self.config.results_path) / "figures"
         save_dir.mkdir(parents=True, exist_ok=True)
         
-        filename = f"decoding_{self.config.test_condition}_{self.config.classifier_type}_LP_{self.config.lp_filter}_PCA_{str(self.config.pca_components)}.png"
+        filename = f"decoding_{self.config.test_condition}_{self.config.classifier_type}_LP_{self.config.lp_filter}_{f"PCA {str(self.config.pca_components)}" if self.config.pca_components is not None else ""}_{"hilbert" if self.config.hilbert else ""}.png"
         path = save_dir / filename
         
         print(f"\nSaving figure to: {path}")
