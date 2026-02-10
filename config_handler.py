@@ -16,6 +16,7 @@ class Configuration:
     t_start: float = -0.5
     t_end: float = 2.0
     lp_filter: Optional[float] = None
+    avg_n_trials: Optional[int] = None
     
     classifier_type: str = "logistic"  # Options: "logistic", "svm", "lda"
     cv_folds: int = 4

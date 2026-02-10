@@ -2,6 +2,7 @@ import mne
 import numpy as np
 from pathlib import Path
 from config_handler import Configuration
+import math
 
 class EEGDataLoader:
     def __init__(self, config: Configuration):
@@ -45,10 +46,52 @@ class EEGDataLoader:
         if self.config.DBG: print(f"\nUpdating events for subj-{subject_id}")
         combined_epochs = self._update_events(combined_epochs, combined_events)
 
+        if self.config.avg_n_trials is not None:
+            if self.config.DBG: print(f"\Averaging trials ({self.config.avg_n_trials}) for subj-{subject_id}")
+            combined_epochs = self._average_n_trials(combined_epochs, self.config.avg_n_epochs)
+
         if self.config.DBG: print(f"\nLow-pass filtering at {self.config.lp_filter}Hz and cropping from {self.config.t_start}s to {self.config.t_end}s for subj-{subject_id}")
         combined_epochs = self._filter_and_crop(combined_epochs)
         
         return self._get_condition_epochs(combined_epochs)
+    
+    def _average_n_trials(self, epochs: mne.Epochs, n_combine: int) -> mne.Epochs:
+
+        all_averaged_data = []
+        all_new_events = []
+        
+        # self.event_id_map; but key is ID and value is name
+        event_id_dict = {v: k for k, v in epochs.event_id.items()}
+        
+        for event_val in np.unique(epochs.events[:, 2]): # Need to average for each condition/event
+            condition_epochs = epochs[event_id_dict[event_val]]
+            data = condition_epochs.get_data()  # [trials, channels, times)
+            
+            n_trials = data.shape[0]
+            n_new_bins = math.ceil(n_trials / n_combine)
+            
+            data_packs = np.array_split(data, n_new_bins, axis=0) # might be less than n_combine in each, but the whole array is used
+            averaged_bin = np.stack([np.mean(b, axis=0) for b in data_packs])
+            all_averaged_data.append(averaged_bin)
+            
+            new_events = np.zeros((n_new_bins, 3), dtype=int) # [timestamps, 0, event_id]
+            new_events[:, 2] = event_val
+            all_new_events.append(new_events) # timestamps are kept empty for now
+
+        final_data = np.concatenate(all_averaged_data, axis=0)
+        final_events = np.concatenate(all_new_events, axis=0)
+        final_events[:, 0] = np.arange(len(final_events)) # timestamps are simply given as an order, should work...?
+        
+        averaged_epochs = mne.EpochsArray(
+            final_data, 
+            epochs.info, 
+            events=final_events, 
+            tmin=epochs.tmin, 
+            event_id=epochs.event_id,
+            verbose=False
+        )
+        
+        return averaged_epochs
 
     def _update_events(self, epochs: mne.Epochs, events: np.ndarray) -> mne.Epochs:
         new_events = events[:, 0:3].copy()
