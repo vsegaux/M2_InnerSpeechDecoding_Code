@@ -12,11 +12,17 @@ import pandas as pd
         # LP frequency/OFF
         # HP Frequency/OFF
         # Normalisation (common avg, autre?)
+        # Standardisation par rapport à la baseline: diviser? zscore? ne pas standardiser?
     # Analysis -> DONE
         # EEG ou PCA
         # Classifier (SVM, Logistic, LDA, autre?)
         # Hilbert ON/OFF
-    
+        # TODO: Type de validation croisée: CV: Nb ou "loo" leave one out? -> Bruitage/stochasticité
+        # TODO: moyenner des essais => Classifier sur moins d'essai, mais moins bruité aussi
+        # TODO: autre classifier
+
+
+# TODO: 
 
 # https://mne.tools/stable/auto_tutorials/machine-learning/50_decoding.html#decoding-over-time
 # King & Dehaene:
