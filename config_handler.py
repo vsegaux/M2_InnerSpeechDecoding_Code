@@ -2,6 +2,7 @@ from dataclasses import dataclass, field, fields
 from typing import List, Optional
 import json
 import itertools
+from pathlib import Path
 
 @dataclass
 class Configuration:
@@ -61,6 +62,80 @@ class Configuration:
 
     def to_json(self, file_path: str):
         data = {k: v for k, v in self.__dict__.items() if k != 'class_per_condition' and k != 'subjects' and k != 'sessions'}
+        with open(file_path, 'w') as f:
+            json.dump(data, f, indent=4)
+
+    @classmethod
+    def from_grid_json(cls, file_path: str):
+        with open(file_path, 'r') as f:
+            grid_data = json.load(f)
+
+        keys = grid_data.keys()
+        # 'subjects' and 'sessions' are lists but need to be kept as they are.
+        # parsing the rest of the list parameters to create a grid search array
+        values = [v if isinstance(v, list) and k != "subjects" and k != "sessions" else [v] 
+                  for k, v in grid_data.items()]
+
+        for combination in itertools.product(*values):
+            yield cls(**dict(zip(keys, combination)))
+
+
+
+
+@dataclass
+class PreProcessingConfiguration:
+
+    subjects: List[int] = field(default_factory=lambda: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    sessions: List[int] = field(default_factory=lambda: [1, 2, 3])
+
+    data_dir: Path = Path("./ds003626")
+    save_dir: Path = data_dir / "derivatives"
+
+    filter_bool: bool = False
+    low_cut : Optional[float] = 0.5 # If None: no high-pass
+    high_cut : Optional[float] = 100 # If None: no low-pass
+
+    notch_bool : bool = False
+
+    ds_rate: int = 4
+
+    ica_bool: bool = False
+    ica_components: Optional[float] = None # selects the smallest number of components required to explain the cumulative variance of the data greater than 'ica_components'
+    # ica_components = None implies 0.999999 
+    ica_method: str =  "infomax" # default ICA would be 'fastica'
+    ica_fit_params = dict(extended=True) # for extended 'infomax' or 'picard' method
+    ica_random_state: int = 23
+
+    emg_filter_low_cut: int = 1
+    emg_filter_high_cut: int = 20
+    emg_window_len: float = 0.5
+    emg_window_step: float = 0.05
+    emg_std_times: int = 3
+
+
+    DBG: bool = False
+
+    def __str__(self): # Better ptint
+        header = f"{' CONFIGURATION ':=^30}"
+        footer = "=" * 30
+        
+        lines = [header]
+        for f in fields(self):
+            value = getattr(self, f.name)
+            display_val = "None" if value is None else value
+            lines.append(f"{f.name: <18} | {display_val}")
+        
+        lines.append(footer)
+        return "\n".join(lines)
+
+    @staticmethod
+    def from_json(file_path: str):
+        with open(file_path, 'r') as f:
+            data = json.load(f)
+        return PreProcessingConfiguration(**data)
+
+    def to_json(self, file_path: str):
+        data = {k: v for k, v in self.__dict__.items() if k != 'subjects' and k != 'sessions'}
         with open(file_path, 'w') as f:
             json.dump(data, f, indent=4)
 

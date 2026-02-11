@@ -1,0 +1,19 @@
+{
+    "subjects": [1],
+    "sessions": [1],
+    "low_cut": 0.5,
+    "filter_bool": true ,
+    "high_cut": 100,
+    "notch_bool": true,
+    "ds_rate": 4,
+    "ica_bool": false,
+    "ica_components": null,
+    "ica_method": "infomax",
+    "ica_random_state": 23,
+    "emg_filter_low_cut": 1,
+    "emg_filter_high_cut": 20,
+    "emg_window_len": 0.5,
+    "emg_window_step": 0.05,
+    "emg_std_times": 3,
+    "DBG": true
+}
