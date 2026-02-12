@@ -1,19 +1,14 @@
 {
-    "subjects": [1],
-    "sessions": [1],
-    "low_cut": 0.5,
+    "subjects": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    "sessions": [1, 2, 3],
+    "low_cut": null,
     "filter_bool": true ,
-    "high_cut": 100,
+    "high_cut": 40,
     "notch_bool": true,
     "ds_rate": 4,
     "ica_bool": false,
     "ica_components": null,
     "ica_method": "infomax",
     "ica_random_state": 23,
-    "emg_filter_low_cut": 1,
-    "emg_filter_high_cut": 20,
-    "emg_window_len": 0.5,
-    "emg_window_step": 0.05,
-    "emg_std_times": 3,
-    "DBG": true
+    "DBG": false
 }

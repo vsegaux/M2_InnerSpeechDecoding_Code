@@ -35,7 +35,6 @@ def adhoc_subject_3(root_dir: Path, verbose: bool = True) -> None:
     # Construct file path
     file_path = (
         root_dir 
-        / "derivatives" 
         / num_s 
         / f"ses-0{n_b}" 
         / f"{num_s}_ses-0{n_b}_events.dat"

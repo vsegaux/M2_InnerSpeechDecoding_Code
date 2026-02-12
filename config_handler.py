@@ -103,12 +103,13 @@ class PreProcessingConfiguration:
 
     data_dir: Path = Path("./ds003626")
     save_dir: Path = data_dir / "derivatives"
+    folder_name_base: str = ""
 
     filter_bool: bool = False
     low_cut : Optional[float] = 0.5 # If None: no high-pass
     high_cut : Optional[float] = 100 # If None: no low-pass
 
-    notch_bool : bool = False
+    notch_bool : bool = False # Notch 50 Hz
 
     ds_rate: int = 4
 
@@ -119,6 +120,7 @@ class PreProcessingConfiguration:
     ica_fit_params = dict(extended=True) # for extended 'infomax' or 'picard' method
     ica_random_state: int = 23
 
+    # Currently not used:
     emg_filter_low_cut: int = 1
     emg_filter_high_cut: int = 20
     emg_window_len: float = 0.5
@@ -127,6 +129,15 @@ class PreProcessingConfiguration:
 
 
     DBG: bool = False
+
+    def __post_init__(self):
+        self.folder_name_base = f"LC{self.low_cut}_HC{self.high_cut}_Notch_{self.notch_bool}_DS{self.ds_rate}_ICA{self.ica_bool}"
+        # TODO: manage ICA better
+        # TODO: manage baseline
+        self.save_dir = Path(self.save_dir) / self.folder_name_base
+        print(f"\nCreating result folder: {self.save_dir}")
+        ensure_dir(self.save_dir)
+        self.to_json(self.save_dir / "config.json")
 
     def __str__(self): # Better ptint
         header = f"{' CONFIGURATION ':=^30}"
@@ -151,7 +162,7 @@ class PreProcessingConfiguration:
         data = {
                 k: (str(v) if isinstance(v, Path) else v) 
                 for k, v in self.__dict__.items() 
-                if k not in ['class_per_condition', 'subjects', 'sessions']
+                if k not in ['subjects', 'sessions']
             }
         with open(file_path, 'w') as f:
             json.dump(data, f, indent=4)

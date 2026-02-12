@@ -1,7 +1,6 @@
 from config_handler import PreProcessingConfiguration
 
 import mne
-import pickle
 import numpy as np
 
 from lib.events_analysis import (
@@ -10,20 +9,17 @@ from lib.events_analysis import (
     add_block_tag,
     delete_trigger_column,
     check_baseline_tags,
-    cognitive_control_check,
     standardize_labels,
 )
 
 from lib.data_extractions import (
     extract_subject_from_bdf,
-    get_age_gender,
     get_events_from_raw,
 )
 from lib.utils import sub_name, ensure_dir
 from lib.AdHoc_modification import (
     adhoc_subject_3,
 )
-from lib.EMG_Control import EMG_control_single_th
 
 
 class PreProcessingHandler:
@@ -70,10 +66,10 @@ class PreProcessingHandler:
 
     def apply_configured_filtering(self, rawdata):
         if self.config.notch_bool:
-            rawdata = mne.io.Raw.notch_filter(rawdata, freqs=50)
+            rawdata = mne.io.Raw.notch_filter(rawdata, freqs=50, verbose=self.config.DBG)
 
         if self.config.filter_bool:
-            rawdata.filter(self.config.low_cut, self.config.high_cut)
+            rawdata.filter(self.config.low_cut, self.config.high_cut, verbose=self.config.DBG)
 
         return rawdata
 
@@ -97,6 +93,7 @@ class PreProcessingHandler:
             detrend=0,
             decim=self.config.ds_rate,
             baseline=None,
+            verbose=self.config.DBG
         )
     
     def get_eeg_epochs(self, rawdata, baseline_epochs=None) -> mne.Epochs:
@@ -118,6 +115,7 @@ class PreProcessingHandler:
             detrend=0,
             decim=self.config.ds_rate,
             baseline=None,
+            verbose=self.config.DBG
         )
     
     def get_exg_epochs(self, rawdata) -> mne.Epochs:
@@ -137,6 +135,7 @@ class PreProcessingHandler:
             preload=True,
             detrend=0,
             decim=self.config.ds_rate,
+            verbose=self.config.DBG
         )
     
     def apply_configured_ica(self, rawdata, eeg_epochs) -> mne.Epochs:
@@ -168,6 +167,8 @@ class PreProcessingHandler:
             detrend=0,
             decim=self.config.ds_rate,
             baseline=None,
+            verbose=self.config.DBG
+            
         )
 
         # Liberate Memory for ICA processing
@@ -179,7 +180,7 @@ class PreProcessingHandler:
             random_state=self.config.ica_random_state,
             method=self.config.ica_method,
             fit_params=self.config.ica_fit_params,
-            verbose=True
+            verbose=self.config.DBG
         )
 
         # Fit ICA, calculate components
@@ -195,13 +196,11 @@ class PreProcessingHandler:
 
 
         if self.config.DBG: print("\nAppling ICA")
-        ica.apply(eeg_epochs, verbose=True)
+        ica.apply(eeg_epochs, verbose=self.config.DBG)
 
         return eeg_epochs
 
     def save_events_file(self, events, subject, session):
-        file_path = self.config.save_dir / (sub_name(subject) + "/ses-0" + str(session))
-        ensure_dir(str(file_path))
         # Standarize and save events
         events = add_condition_tag(events)
         events = add_block_tag(events, N_B=session)
@@ -209,22 +208,23 @@ class PreProcessingHandler:
         events = standardize_labels(events)
 
         # Save events
-        file_name = file_path / (sub_name(subject) + "_ses-0" + str(session) + "_events.dat")
+        file_name = self.handle_folder_and_file_name(subject, session, "_events.dat")
         events.to_csv(file_name)
 
     def save_baseline(self, baseline_epochs, subject, session):
-        file_path = self.config.save_dir / (sub_name(subject) + "/ses-0" + str(session))
-        ensure_dir(str(file_path))
-        file_name = file_path / (sub_name(subject) + "_ses-0" + str(session) + "_baseline-epo.fif")
+        file_name = self.handle_folder_and_file_name(subject, session, "_baseline-epo.fif")
         baseline_epochs.save(file_name, fmt="double", split_size="2GB", overwrite=True)
         del baseline_epochs
 
     def save_eeg(self, eeg_epochs, subject, session):
-        file_path = self.config.save_dir / (sub_name(subject) + "/ses-0" + str(session))
-        ensure_dir(str(file_path))
-        file_name = file_path / (sub_name(subject) + "_ses-0" + str(session) + "_eeg-epo.fif")
+        file_name = self.handle_folder_and_file_name(subject, session, "_eeg-epo.fif")
         eeg_epochs.save(file_name, fmt="double", split_size="2GB", overwrite=True)
         del eeg_epochs
 
     def adhoc_fixes(self):
-        if 3 in self.config.subjects: adhoc_subject_3(root_dir=self.config.data_dir)
+        if 3 in self.config.subjects: adhoc_subject_3(root_dir=self.config.save_dir)
+
+    def handle_folder_and_file_name(self, subject, session, file_suffix):
+        file_path = self.config.save_dir / (sub_name(subject) + "/ses-0" + str(session))
+        ensure_dir(str(file_path))
+        return file_path / (sub_name(subject) + "_ses-0" + str(session) + file_suffix)
