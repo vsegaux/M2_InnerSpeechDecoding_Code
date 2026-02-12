@@ -22,49 +22,49 @@ python grid_search.py parameters/GS_my_data.json
 ```
 
 Results are saved in a subfolder named after the configuration file (e.g. results/GS_my_data). An example of such results folder structure is given below:
-│   GS.csv # metrics for each grid-search parameter combination, averaged across subjects
-├───PUDLR_lda__hilbert
-│   │   config.json
-│   │   subj10_results.csv
-│   │   subj1_results.csv
-│   │   subj2_results.csv
-│   │   subj3_results.csv
-│   │   subj4_results.csv
-│   │   subj5_results.csv
-│   │   subj6_results.csv
-│   │   subj7_results.csv
-│   │   subj8_results.csv
-│   │   subj9_results.csv
-│   └───figures
-│           decoding_acc_over_time.png
-├───PUDLR_logistic__hilbert
-│   │   config.json
-│   │   subj10_results.csv
-│   │   subj1_results.csv
-│   │   subj2_results.csv
-│   │   subj3_results.csv
-│   │   subj4_results.csv
-│   │   subj5_results.csv
-│   │   subj6_results.csv
-│   │   subj7_results.csv
-│   │   subj8_results.csv
-│   │   subj9_results.csv
-│   └───figures
-│           decoding_acc_over_time.png
-└───PUDLR_svm__hilbert
-    │   config.json
-    │   subj10_results.csv
-    │   subj1_results.csv
-    │   subj2_results.csv
-    │   subj3_results.csv
-    │   subj4_results.csv
-    │   subj5_results.csv
-    │   subj6_results.csv
-    │   subj7_results.csv
-    │   subj8_results.csv
-    │   subj9_results.csv
-    └───figures
-            decoding_acc_over_time.png
+│   GS.csv # metrics for each grid-search parameter combination, averaged  across subjects    
+├───PUDLR_lda__hilbert    
+│   │   config.json    
+│   │   subj10_results.csv    
+│   │   subj1_results.csv    
+│   │   subj2_results.csv    
+│   │   subj3_results.csv    
+│   │   subj4_results.csv    
+│   │   subj5_results.csv    
+│   │   subj6_results.csv    
+│   │   subj7_results.csv    
+│   │   subj8_results.csv    
+│   │   subj9_results.csv    
+│   └───figures    
+│           decoding_acc_over_time.png    
+├───PUDLR_logistic__hilbert    
+│   │   config.json        
+│   │   subj10_results.csv    
+│   │   subj1_results.csv    
+│   │   subj2_results.csv    
+│   │   subj3_results.csv    
+│   │   subj4_results.csv    
+│   │   subj5_results.csv    
+│   │   subj6_results.csv    
+│   │   subj7_results.csv    
+│   │   subj8_results.csv    
+│   │   subj9_results.csv    
+│   └───figures    
+│           decoding_acc_over_time.png    
+└───PUDLR_svm__hilbert    
+    │   config.json    
+    │   subj10_results.csv    
+    │   subj1_results.csv    
+    │   subj2_results.csv    
+    │   subj3_results.csv    
+    │   subj4_results.csv    
+    │   subj5_results.csv    
+    │   subj6_results.csv    
+    │   subj7_results.csv    
+    │   subj8_results.csv    
+    │   subj9_results.csv    
+    └───figures    
+            decoding_acc_over_time.png    
 
 
 
