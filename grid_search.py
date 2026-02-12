@@ -7,6 +7,8 @@ import gc
 from tqdm import tqdm
 import argparse
 
+import json
+
 parser = argparse.ArgumentParser()
 parser.add_argument("cfg_path", type=str)
 
@@ -14,6 +16,12 @@ args = parser.parse_args()
 
 print(f"Loading configuration file from file: {args.cfg_path}")
 configs = list(Configuration.from_grid_json(args.cfg_path))
+
+# TODO: cleanup? should be handled properly...
+with open(args.cfg_path) as f:
+    dat = json.load(f)
+    GS_folder = dat['results_path']
+
 
 grid_results_summary = []
 
@@ -65,4 +73,4 @@ summary_df = pd.DataFrame(grid_results_summary)
 print("\n--- GRID SEARCH SUMMARY ---")
 print(summary_df.sort_values(by="AUC_above", ascending=False))
 
-summary_df.to_csv("./results/GS.csv", index=False)
+summary_df.to_csv(f"{GS_folder}/GS.csv", index=False)
