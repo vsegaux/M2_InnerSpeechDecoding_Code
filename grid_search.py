@@ -61,7 +61,6 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Grid Search")):
     # TODO: Add parameter of interest here when they'll be added
     grid_results_summary.append({
         "run": run_idx,
-        "lp_filter": cfg.lp_filter,
         "classifier": cfg.classifier_type,
         "pca": cfg.pca_components,
         "hilbert": cfg.hilbert,
