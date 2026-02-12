@@ -53,7 +53,7 @@ class EEGDataLoader:
 
         if self.config.avg_n_trials is not None:
             if self.config.DBG: print(f"\nAveraging trials ({self.config.avg_n_trials}) for subj-{subject_id}")
-            combined_epochs = self._average_n_trials(combined_epochs, self.config.avg_n_epochs)
+            combined_epochs = self._average_n_trials(combined_epochs, self.config.avg_n_trials)
 
         if self.config.DBG: print(f"\nCropping from {self.config.t_start}s to {self.config.t_end}s for subj-{subject_id}")
         combined_epochs = self._crop(combined_epochs)
