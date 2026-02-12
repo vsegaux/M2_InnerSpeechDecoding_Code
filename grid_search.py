@@ -54,23 +54,11 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Grid Search")):
 
     results_class.plot_group_results(trial_df)
 
-    # Computing results only after stimulus presentation
-    trial_df = trial_df[trial_df["time"] >= cfg.stim_onset]
+    metrics = results_class.compute_metrics(trial_df, run_idx)
 
-    max_acc = trial_df.groupby("time")["score"].mean().max()
-    auc_above = results_class.compute_AUC_above(trial_df)
+    tqdm.write(f"Trial {run_idx:<2} | AUC_above: {metrics["AUC_above"]:.3f} | Max Accuracy: {metrics["max_acc"]:.2f}") 
 
-    tqdm.write(f"Trial {run_idx:<2} | AUC_above: {auc_above:.3f} | Max Accuracy: {max_acc:.2f}") 
-
-    # TODO: Add parameter of interest here when they'll be added
-    grid_results_summary.append({
-        "run": run_idx,
-        "classifier": cfg.classifier_type,
-        "pca": cfg.pca_components,
-        "hilbert": cfg.hilbert,
-        "max_acc": max_acc,
-        "AUC_above": auc_above
-    })
+    grid_results_summary.append(metrics)
 
 summary_df = pd.DataFrame(grid_results_summary)
 print("\n--- GRID SEARCH SUMMARY ---")

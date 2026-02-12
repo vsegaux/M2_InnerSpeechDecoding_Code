@@ -60,8 +60,54 @@ class ResultsHandler:
         if self.config.DBG: print(f"\nSaving figure to: {path}")
         fig.savefig(path, dpi=200)
 
-    def compute_AUC_above(self, results_df):
+    def _compute_AUC_above_and_below(self, results_df):
         mean_trace = results_df.groupby("time")["score"].mean()
-        above_chance = (mean_trace.values - (1.0/self.config.class_per_condition[self.config.test_condition])).clip(min=0)
+        chance_threshold = 1.0 / self.config.class_per_condition[self.config.test_condition]
+
+        above_chance = (mean_trace.values - chance_threshold).clip(min=0)
         auc_above = np.trapezoid(above_chance, mean_trace.index.values)
-        return auc_above
+        below_chance = (chance_threshold - mean_trace.values).clip(min=0)
+        auc_below = np.trapezoid(below_chance, mean_trace.index.values)
+
+        return auc_above, auc_below
+    
+    def compute_metrics(self, results_df, run_idx):
+        # results_df columns: # [time|score|subject|condition]
+        # Computing metrics only after stimulus presentation
+        action_phase_df = results_df[results_df["time"] >= self.config.stim_onset]
+        baseline_df = results_df[results_df["time"] < self.config.stim_onset]
+
+        # mean accros all subjects for each time point
+        baseline_acc_mean = baseline_df.groupby("time")["score"].mean()
+        baseline_acc_std = baseline_acc_mean.std()
+        baseline_auc_above, baseline_auc_below = self._compute_AUC_above_and_below(baseline_df)
+        baseline_max_acc = baseline_acc_mean.max()
+        
+        # mean accros all subjects for each time point
+        action_phase_df_mean = action_phase_df.groupby("time")["score"].mean()
+        max_acc = action_phase_df_mean.max()
+        min_acc = action_phase_df_mean.min()
+        auc_above, auc_below = self._compute_AUC_above_and_below(action_phase_df)
+        acc_std = action_phase_df_mean.std()
+        snr = max_acc / baseline_acc_std
+        rmssd = np.sqrt(np.mean(np.diff(action_phase_df_mean.values) ** 2))
+
+        auc_snr = auc_above / auc_below
+        auc_snr_2 = auc_above / baseline_auc_above
+
+        return {
+        "run": run_idx,
+        "classifier": self.config.classifier_type,
+        "pca": self.config.pca_components,
+        "hilbert": self.config.hilbert,
+        "baseline_acc_std": baseline_acc_std,
+        "baseline_max_acc": baseline_max_acc,
+        "max_acc": max_acc,
+        "min_acc": min_acc,
+        "acc_std": acc_std,
+        "rmssd": rmssd,
+        "AUC_above": auc_above,
+        "SNR_MaxAcc_on_baselineAccStd": snr,
+        "AUC_SNR_aucAbove_on_aucBelow": auc_snr,
+        "AUC_SNR_aucAbove_on_BaselineAucAbove": auc_snr_2,
+    }
