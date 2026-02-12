@@ -9,6 +9,11 @@ git clone https://github.com/N-Nieto/Inner_Speech_Dataset.git
 
 # Scripts
 
+## TODOs
+Whenever a new parameter is added in the Grid search configuration: 
+- Add the parameter to the Config dataclass in config_handler.py, and update the __post_init__ method to include it in the results folder name and path.
+- Update the results_handler.py to include the new parameter in the results dictionary that is saved for each run.
+
 ## grid_search.py
 Runs analysis on EEG data based on a .json configuration file.  Configuration file path is given as an argument when running the script:
 
