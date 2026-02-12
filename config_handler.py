@@ -44,7 +44,7 @@ class Configuration:
     })
 
     def __post_init__(self):
-        self.res_folder_name_base = f"{self.test_condition}_{self.classifier_type}_{f"PCA {str(self.pca_components)}" if self.pca_components is not None else ""}_{"hilbert" if self.hilbert else ""}"
+        self.res_folder_name_base = f"{self.test_condition}_{self.classifier_type}_{f"PCA {str(self.pca_components)}" if self.pca_components is not None else ""}_{"hilbert" if self.hilbert else ""}_{f"AVG{self.avg_n_trials}" if avg_n_trials is not None else""}"
         self.results_path = Path(self.results_path, self.data_type or "", self.res_folder_name_base)
         print(f"\nCreating result folder: {self.results_path}")
         ensure_dir(self.results_path)

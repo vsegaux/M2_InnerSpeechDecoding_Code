@@ -96,10 +96,15 @@ class ResultsHandler:
         auc_snr_2 = auc_above / baseline_auc_above
 
         return {
+        # configuration
         "run": run_idx,
+        "data_type": self.config.data_type,
         "classifier": self.config.classifier_type,
         "pca": self.config.pca_components,
+        "cv_folds": self.config.cv_folds,
         "hilbert": self.config.hilbert,
+        "avg_n_trials": self.config.avg_n_trials,
+        # Results
         "baseline_acc_std": baseline_acc_std,
         "baseline_max_acc": baseline_max_acc,
         "max_acc": max_acc,
