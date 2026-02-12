@@ -55,7 +55,7 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Grid Search")):
     results_class.plot_group_results(trial_df)
 
     # Computing results only after stimulus presentation
-    trial_df = trial_df[trial_df["time"] >= {cfg.stim_onset}]
+    trial_df = trial_df[trial_df["time"] >= cfg.stim_onset]
 
     max_acc = trial_df.groupby("time")["score"].mean().max()
     auc_above = results_class.compute_AUC_above(trial_df)
