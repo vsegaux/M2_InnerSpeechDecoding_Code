@@ -12,11 +12,6 @@ import numpy as np
 
 from lib.utils import ensure_dir
 
-###################################### Saving score for later study
-# print("\nSaving scores for current subject at: ", f"results/{cfg.test_condition}_{subj_n_str}_decoding_scores.npy")
-# np.save(f"results/{cfg.test_condition}_{subj_n_str}_LP_{str(cfg.lp_filter)}_decoding_scores.npy", scores)
-
-
 class AnalysisHandler:
     def __init__(self, config: Configuration):
         self.config = config

@@ -6,7 +6,6 @@
     "stim_offset": 0.5,
     "t_start": -0.5,
     "t_end": 2.0,
-    "lp_filter": 40.0,
     "classifier_type": "svm",
     "cv_folds": 4,
     "pca_components": null,

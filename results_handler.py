@@ -39,7 +39,7 @@ class ResultsHandler:
             label="Average accuracy"
         )
 
-        ax.set_title(f"{self.config.test_condition} - {self.config.classifier_type} - {f"LP {str(self.config.lp_filter)}" if self.config.lp_filter is not None else ""} - {f"PCA {str(self.config.pca_components)}" if self.config.pca_components is not None else ""} - {"hilbert" if self.config.hilbert else ""}", size=14, weight=800)
+        ax.set_title(f"{self.config.test_condition} - {self.config.classifier_type} - {f"PCA {str(self.config.pca_components)}" if self.config.pca_components is not None else ""} - {"hilbert" if self.config.hilbert else ""}", size=14, weight=800)
         ax.set_xlabel("Time (s)", size=12)
         ax.set_ylabel("Decoding accuracy (AUC)", size=12)
         plt.legend(loc="upper right")

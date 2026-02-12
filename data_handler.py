@@ -50,8 +50,8 @@ class EEGDataLoader:
             if self.config.DBG: print(f"\Averaging trials ({self.config.avg_n_trials}) for subj-{subject_id}")
             combined_epochs = self._average_n_trials(combined_epochs, self.config.avg_n_epochs)
 
-        if self.config.DBG: print(f"\nLow-pass filtering at {self.config.lp_filter}Hz and cropping from {self.config.t_start}s to {self.config.t_end}s for subj-{subject_id}")
-        combined_epochs = self._filter_and_crop(combined_epochs)
+        if self.config.DBG: print(f"\nCropping from {self.config.t_start}s to {self.config.t_end}s for subj-{subject_id}")
+        combined_epochs = self._crop(combined_epochs)
         
         return self._get_condition_epochs(combined_epochs)
     
@@ -102,12 +102,8 @@ class EEGDataLoader:
         
         return epochs
     
-    def _filter_and_crop(self, epochs: mne.Epochs) -> mne.Epochs:
-        if self.config.lp_filter:
-            epochs.filter(l_freq=None, h_freq=self.config.lp_filter, n_jobs=-1, verbose=False)
-
+    def _crop(self, epochs: mne.Epochs) -> mne.Epochs:
         epochs.crop(tmin=self.config.t_start, tmax=self.config.t_end)
-        
         return epochs
 
     def _get_condition_epochs(self, epochs: mne.Epochs) -> mne.Epochs:

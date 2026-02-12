@@ -17,7 +17,6 @@ class Configuration:
 
     t_start: float = -0.5
     t_end: float = 2.0
-    lp_filter: Optional[float] = None
     avg_n_trials: Optional[int] = None
     
     classifier_type: str = "logistic"  # Options: "logistic", "svm", "lda"
@@ -44,7 +43,7 @@ class Configuration:
     })
 
     def __post_init__(self):
-        self.res_folder_name_base = f"{self.test_condition}_{self.classifier_type}_LP_{self.lp_filter}_{f"PCA {str(self.pca_components)}" if self.pca_components is not None else ""}_{"hilbert" if self.hilbert else ""}"
+        self.res_folder_name_base = f"{self.test_condition}_{self.classifier_type}_{f"PCA {str(self.pca_components)}" if self.pca_components is not None else ""}_{"hilbert" if self.hilbert else ""}"
         self.results_path = Path(self.results_path) / self.res_folder_name_base
         print(f"\nCreating result folder: {self.results_path}")
         ensure_dir(self.results_path)
