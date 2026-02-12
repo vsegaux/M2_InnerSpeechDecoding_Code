@@ -1,8 +1,8 @@
 import pandas as pd
-from config_handler import Configuration
-from data_handler import EEGDataLoader
-from analysis_handler import AnalysisHandler
-from results_handler import ResultsHandler
+from script_handlers.config_handler import Configuration
+from script_handlers.data_handler import EEGDataLoader
+from script_handlers.analysis_handler import AnalysisHandler
+from script_handlers.results_handler import ResultsHandler
 import gc
 from tqdm import tqdm
 import argparse

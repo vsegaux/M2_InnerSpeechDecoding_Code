@@ -1,6 +1,5 @@
 import pandas as pd
 
-# TODO: Caching data
 # TODO: Explore on data preprocessing (standardScaler + rest)
 
 # TODO: Grid-search pour les hyperparamètres
@@ -14,7 +13,6 @@ import pandas as pd
         # Classifier (SVM, Logistic, LDA, autre?)
         # Hilbert ON/OFF
         # TODO: Type de validation croisée: CV: Nb ou "loo" leave one out? -> Bruitage/stochasticité
-        # TODO: moyenner des essais => Classifier sur moins d'essai, mais moins bruité aussi
         # TODO: autre classifier
 
 
@@ -30,10 +28,10 @@ import pandas as pd
 # https://github.com/adamhaber/pybrms
 
 
-from config_handler import Configuration
-from data_handler import EEGDataLoader
-from analysis_handler import AnalysisHandler
-from results_handler import ResultsHandler
+from script_handlers.config_handler import Configuration
+from script_handlers.data_handler import EEGDataLoader
+from script_handlers.analysis_handler import AnalysisHandler
+from script_handlers.results_handler import ResultsHandler
 
 cfg = Configuration.from_json("./parameters/default.json")
 print(cfg)

@@ -1,4 +1,4 @@
-from config_handler import Configuration
+from script_handlers.config_handler import Configuration
 import pandas as pd
 from mne.decoding import SlidingEstimator, cross_val_multiscore
 from sklearn.preprocessing import StandardScaler

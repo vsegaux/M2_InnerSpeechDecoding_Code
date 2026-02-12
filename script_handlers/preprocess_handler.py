@@ -1,4 +1,4 @@
-from config_handler import PreProcessingConfiguration
+from script_handlers.config_handler import PreProcessingConfiguration
 
 import mne
 import numpy as np

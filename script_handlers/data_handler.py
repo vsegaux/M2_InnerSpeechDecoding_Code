@@ -1,7 +1,7 @@
 import mne
 import numpy as np
 from pathlib import Path
-from config_handler import Configuration
+from script_handlers.config_handler import Configuration
 import math
 import pandas as pd
 

@@ -1,4 +1,4 @@
-from config_handler import Configuration
+from script_handlers.config_handler import Configuration
 import matplotlib
 matplotlib.use("Agg") # To prevent the .close() from crashing when not in main thread
 import matplotlib.pyplot as plt
@@ -92,7 +92,7 @@ class ResultsHandler:
         snr = max_acc / baseline_acc_std
         rmssd = np.sqrt(np.mean(np.diff(action_phase_df_mean.values) ** 2))
 
-        auc_snr = auc_above / auc_below
+        auc_snr = auc_above / auc_below if auc_below > 0 else np.inf
         auc_snr_2 = auc_above / baseline_auc_above
 
         return {

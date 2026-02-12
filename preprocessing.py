@@ -1,5 +1,5 @@
-from config_handler import PreProcessingConfiguration
-from preprocess_handler import PreProcessingHandler
+from script_handlers.config_handler import PreProcessingConfiguration
+from script_handlers.preprocess_handler import PreProcessingHandler
 from tqdm import tqdm
 import argparse
 
