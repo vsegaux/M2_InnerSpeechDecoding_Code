@@ -10,6 +10,8 @@ from sklearn.decomposition import PCA
 from sklearn.pipeline import make_pipeline
 import numpy as np
 
+from lib.utils import ensure_dir
+
 ###################################### Saving score for later study
 # print("\nSaving scores for current subject at: ", f"results/{cfg.test_condition}_{subj_n_str}_decoding_scores.npy")
 # np.save(f"results/{cfg.test_condition}_{subj_n_str}_LP_{str(cfg.lp_filter)}_decoding_scores.npy", scores)
@@ -86,9 +88,13 @@ class AnalysisHandler:
         return scores.mean(axis=0)
 
     def format_results(self, scores, times, subject_id):
-        return pd.DataFrame({
+        res_df = pd.DataFrame({
             "time": times,
             "score": scores,
             "subject": subject_id,
             "condition": self.config.test_condition
         })
+
+        res_df.to_csv(f"{self.config.results_path}/subj{subject_id}_results.csv", index=False)
+
+        return res_df

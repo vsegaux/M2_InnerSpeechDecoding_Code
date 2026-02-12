@@ -3,6 +3,7 @@ from typing import List, Optional
 import json
 import itertools
 from pathlib import Path
+from lib.utils import ensure_dir
 
 @dataclass
 class Configuration:
@@ -25,8 +26,9 @@ class Configuration:
     hilbert: bool = True
     
     save_fig: bool = True
-    data_path: str = "./data"
-    results_path: str = "./results"
+    data_path: Path = Path("./data")
+    results_path: Path = Path("./results")
+    res_folder_name_base: str = ""
 
     eeg_layout: str = "biosemi128"
 
@@ -40,6 +42,13 @@ class Configuration:
         "PUDLR": 4,
         "IUDLR": 4,
     })
+
+    def __post_init__(self):
+        self.res_folder_name_base = f"{self.test_condition}_{self.classifier_type}_LP_{self.lp_filter}_{f"PCA {str(self.pca_components)}" if self.pca_components is not None else ""}_{"hilbert" if self.hilbert else ""}"
+        self.results_path = Path(self.results_path) / self.res_folder_name_base
+        print(f"\nCreating result folder: {self.results_path}")
+        ensure_dir(self.results_path)
+        self.to_json(self.results_path / "config.json")
 
     def __str__(self): # Better ptint
         header = f"{' CONFIGURATION ':=^30}"
@@ -61,7 +70,11 @@ class Configuration:
         return Configuration(**data)
 
     def to_json(self, file_path: str):
-        data = {k: v for k, v in self.__dict__.items() if k != 'class_per_condition' and k != 'subjects' and k != 'sessions'}
+        data = {
+                k: (str(v) if isinstance(v, Path) else v) 
+                for k, v in self.__dict__.items() 
+                if k not in ['class_per_condition', 'subjects', 'sessions']
+            }
         with open(file_path, 'w') as f:
             json.dump(data, f, indent=4)
 
@@ -135,7 +148,11 @@ class PreProcessingConfiguration:
         return PreProcessingConfiguration(**data)
 
     def to_json(self, file_path: str):
-        data = {k: v for k, v in self.__dict__.items() if k != 'subjects' and k != 'sessions'}
+        data = {
+                k: (str(v) if isinstance(v, Path) else v) 
+                for k, v in self.__dict__.items() 
+                if k not in ['class_per_condition', 'subjects', 'sessions']
+            }
         with open(file_path, 'w') as f:
             json.dump(data, f, indent=4)
 

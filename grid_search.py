@@ -5,8 +5,15 @@ from analysis_handler import AnalysisHandler
 from results_handler import ResultsHandler
 import gc
 from tqdm import tqdm
+import argparse
 
-configs = list(Configuration.from_grid_json("./parameters/grid_search_Inner.json"))
+parser = argparse.ArgumentParser()
+parser.add_argument("cfg_path", type=str)
+
+args = parser.parse_args()
+
+print(f"Loading configuration file from file: {args.cfg_path}")
+configs = list(Configuration.from_grid_json(args.cfg_path))
 
 grid_results_summary = []
 
@@ -14,7 +21,6 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Grid Search")):
     gc.collect() # garbage collector
     # tqdm.write(f"\n--- RUNNING TRIAL {run_idx + 1} ---")
     if cfg.DBG: print(cfg)
-    cfg.to_json(f"./results/config_{run_idx}.json")
 
     data_loader = EEGDataLoader(cfg)
     analysis_class = AnalysisHandler(cfg)

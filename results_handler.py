@@ -5,6 +5,7 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 from pathlib import Path
 import numpy as np
+from lib.utils import ensure_dir
 
 class ResultsHandler:
     def __init__(self, config: Configuration):
@@ -51,9 +52,9 @@ class ResultsHandler:
 
     def _save_plot(self, fig):
         save_dir = Path(self.config.results_path) / "figures"
-        save_dir.mkdir(parents=True, exist_ok=True)
+        ensure_dir(save_dir)
         
-        filename = f"{self.config.test_condition}_{self.config.classifier_type}_LP_{self.config.lp_filter}_{f"PCA {str(self.config.pca_components)}" if self.config.pca_components is not None else ""}_{"hilbert" if self.config.hilbert else ""}.png"
+        filename = f"decoding_acc_over_time.png"
         path = save_dir / filename
         
         if self.config.DBG: print(f"\nSaving figure to: {path}")

@@ -13,6 +13,6 @@
     "hilbert": [true],
     "save_fig": true,
     "data_path": "./data",
-    "results_path": "./results",
+    "results_path": "./results/GS_pronounced_LR",
     "eeg_layout": "biosemi128"
 }

@@ -13,6 +13,6 @@
     "hilbert": [false, true],
     "save_fig": true,
     "data_path": "./data",
-    "results_path": "./results",
+    "results_path": "./results/GS_inner",
     "eeg_layout": "biosemi128"
 }
