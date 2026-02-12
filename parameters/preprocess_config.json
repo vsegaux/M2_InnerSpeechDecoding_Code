@@ -1,7 +1,7 @@
 {
     "subjects": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
     "sessions": [1, 2, 3],
-    "low_cut": 0.5,
+    "low_cut": null,
     "filter_bool": true ,
     "high_cut": 40,
     "notch_bool": true,
