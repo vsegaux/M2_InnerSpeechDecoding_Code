@@ -32,9 +32,13 @@ class EEGDataLoader:
 
         for session in self.config.sessions:
             path_prefix = self._get_subject_path(subject_id, session)
+            if self.config.DBG: print(f"\nData path: {path_prefix}")
             
             epochs = mne.read_epochs(f"{path_prefix}_eeg-epo.fif", verbose="ERROR")
-            events = pd.read_csv(f"{path_prefix}_events.dat").to_numpy() # np.load(f"{path_prefix}_events.dat", allow_pickle=True)
+            try:
+                events = pd.read_csv(f"{path_prefix}_events.dat").to_numpy()
+            except Exception:
+                events = np.load(f"{path_prefix}_events.dat", allow_pickle=True)
 
             all_epochs.append(epochs)
             all_events.append(events)
