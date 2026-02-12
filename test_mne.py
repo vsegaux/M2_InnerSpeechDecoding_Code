@@ -1,5 +1,15 @@
 import pandas as pd
 
+# TODO: plot compare with original data
+# TODO: Vérifier que les data contaminées sont bien exclues (cf REpORT? EMG)
+# TODO: Appliquer ICA sur le signal RAW filtré Passe HAut à 1Hz
+    # Fit l'ICA -> sauvegarder
+    # Puis appliquer l'ICA sur le signal RAW -> sauvegarder les epochs nettoyés
+    # Puis le reste du traitement : epoch, filtrage, etc...
+# TODO: vérifier les zones concernées par l'ICA (cf doc MNE)
+# TODO: temps freq sur les papiers
+
+
 # TODO: Explore on data preprocessing (standardScaler + rest)
 
 # TODO: Grid-search pour les hyperparamètres
