@@ -64,4 +64,8 @@ summary_df = pd.DataFrame(grid_results_summary)
 print("\n--- GRID SEARCH SUMMARY ---")
 print(summary_df.sort_values(by="AUC_above", ascending=False))
 
-summary_df.to_csv(f"{GS_folder}/GS.csv", index=False)
+
+import datetime
+timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+file_path = f"{GS_folder}/GS_{timestamp}.csv"
+summary_df.to_csv(file_path, index=False)
