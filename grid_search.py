@@ -6,6 +6,7 @@ from results_handler import ResultsHandler
 import gc
 from tqdm import tqdm
 import argparse
+from pathlib import Path
 
 import json
 
@@ -20,7 +21,7 @@ configs = list(Configuration.from_grid_json(args.cfg_path))
 # TODO: cleanup? should be handled properly...
 with open(args.cfg_path) as f:
     dat = json.load(f)
-    GS_folder = dat['results_path']
+    GS_folder = Path(dat['results_path'], dat['data_type'] or "")
 
 
 grid_results_summary = []

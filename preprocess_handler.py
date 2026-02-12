@@ -209,7 +209,7 @@ class PreProcessingHandler:
 
         # Save events
         file_name = self.handle_folder_and_file_name(subject, session, "_events.dat")
-        events.to_csv(file_name)
+        events.to_csv(file_name, index=False)
 
     def save_baseline(self, baseline_epochs, subject, session):
         file_name = self.handle_folder_and_file_name(subject, session, "_baseline-epo.fif")

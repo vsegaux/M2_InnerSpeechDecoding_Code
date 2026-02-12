@@ -3,6 +3,7 @@ import numpy as np
 from pathlib import Path
 from config_handler import Configuration
 import math
+import pandas as pd
 
 class EEGDataLoader:
     def __init__(self, config: Configuration):
@@ -22,7 +23,7 @@ class EEGDataLoader:
     def _get_subject_path(self, subject_id: int, session_id: int) -> Path:
         subj_str = f"sub-{str(subject_id).zfill(2)}"
         sess_str = f"ses-0{session_id}"
-        return self.root_dir / "derivatives" / subj_str / sess_str / f"{subj_str}_{sess_str}"
+        return Path(self.root_dir, "derivatives", self.config.data_type or "", subj_str, sess_str, f"{subj_str}_{sess_str}")
 
     def load_subject_epochs(self, subject_id: int) -> mne.Epochs:
         if self.config.DBG: print(f"\nLoading data for subj-{subject_id}")
@@ -33,8 +34,8 @@ class EEGDataLoader:
             path_prefix = self._get_subject_path(subject_id, session)
             
             epochs = mne.read_epochs(f"{path_prefix}_eeg-epo.fif", verbose="ERROR")
-            events = np.load(f"{path_prefix}_events.dat", allow_pickle=True)
-            
+            events = pd.read_csv(f"{path_prefix}_events.dat").to_numpy() # np.load(f"{path_prefix}_events.dat", allow_pickle=True)
+
             all_epochs.append(epochs)
             all_events.append(events)
 
@@ -47,7 +48,7 @@ class EEGDataLoader:
         combined_epochs = self._update_events(combined_epochs, combined_events)
 
         if self.config.avg_n_trials is not None:
-            if self.config.DBG: print(f"\Averaging trials ({self.config.avg_n_trials}) for subj-{subject_id}")
+            if self.config.DBG: print(f"\nAveraging trials ({self.config.avg_n_trials}) for subj-{subject_id}")
             combined_epochs = self._average_n_trials(combined_epochs, self.config.avg_n_epochs)
 
         if self.config.DBG: print(f"\nCropping from {self.config.t_start}s to {self.config.t_end}s for subj-{subject_id}")

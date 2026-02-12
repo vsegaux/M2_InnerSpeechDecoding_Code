@@ -1,17 +1,18 @@
 {
     "subjects": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
     "sessions": [1, 2, 3],
-    "test_condition": "IUDLR",
+    "test_condition": "PUDLR",
     "stim_onset": 0,
     "stim_offset": 0.5,
     "t_start": -0.5,
     "t_end": 2.0,
     "classifier_type": ["svm", "logistic", "lda"],
     "cv_folds": 4,
-    "pca_components": [null, 0.95],
-    "hilbert": [false, true],
+    "pca_components": [null],
+    "hilbert": [true],
     "save_fig": true,
-    "data_path": "./data",
-    "results_path": "./results/GS_inner",
+    "data_path": "./ds003626",
+    "data_type": "LC0.5_HC40_Notch_True_DS4_ICAFalse",
+    "results_path": "./results/GS_pronounced",
     "eeg_layout": "biosemi128"
 }

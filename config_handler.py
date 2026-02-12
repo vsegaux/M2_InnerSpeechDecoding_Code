@@ -28,6 +28,7 @@ class Configuration:
     data_path: Path = Path("./data")
     results_path: Path = Path("./results")
     res_folder_name_base: str = ""
+    data_type: Optional[str] = None
 
     eeg_layout: str = "biosemi128"
 
@@ -44,7 +45,7 @@ class Configuration:
 
     def __post_init__(self):
         self.res_folder_name_base = f"{self.test_condition}_{self.classifier_type}_{f"PCA {str(self.pca_components)}" if self.pca_components is not None else ""}_{"hilbert" if self.hilbert else ""}"
-        self.results_path = Path(self.results_path) / self.res_folder_name_base
+        self.results_path = Path(self.results_path, self.data_type or "", self.res_folder_name_base)
         print(f"\nCreating result folder: {self.results_path}")
         ensure_dir(self.results_path)
         self.to_json(self.results_path / "config.json")

@@ -45,7 +45,7 @@ def adhoc_subject_3(root_dir: Path, verbose: bool = True) -> None:
         raise FileNotFoundError(f"Events file not found: {file_path}")
 
     # Load events data using pandas (preserving column structure)
-    events_df = pd.read_csv(file_path, index_col=0)
+    events_df = pd.read_csv(file_path)
     
     if verbose:
         print(f"Loaded events data from: {file_path}")
