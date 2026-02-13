@@ -21,6 +21,8 @@ from lib.AdHoc_modification import (
     adhoc_subject_3,
 )
 
+from lib.data_extractions import extract_report
+from pathlib import Path
 
 class PreProcessingHandler:
     def __init__(self, config: PreProcessingConfiguration):
@@ -42,6 +44,33 @@ class PreProcessingHandler:
         self.Gaze_channels = ["EXG3", "EXG4"]
         self.Blinks_channels = ["EXG5", "EXG6"]
         self.Mouth_channels = ["EXG7", "EXG8"]
+
+        self.exg_channels = self.Ref_channels + self.Gaze_channels + self.Blinks_channels + self.Mouth_channels
+
+        # x: -left/+right, y: -back/+front, z: -down/+up
+        self.exg_pos = { # Très approximatif... D'après le papier de Nieto :
+            # Electrodes EXG3 and EXG4 were located over the participant’s left and right temples, respectively, [...]
+            # Electrodes EXG5 and EXG6 [...] were placed above and below the right eye, respectively. [...]
+            # electrodes EXG7 and EXG8 were placed over the superior and inferior right orbicularis oris, respectively.
+            "EXG1": [-0.075, -0.010, -0.050], # Left ear lobe
+            "EXG2": [ 0.075, -0.010, -0.050], # Right ear lobe
+            "EXG3": [-0.080,  0.030, -0.010], # Left temple
+            "EXG4": [ 0.080,  0.030, -0.010], # Right temple
+            "EXG5": [ 0.035,  0.085, -0.020], # Above right eye
+            "EXG6": [ 0.035,  0.085, -0.045], # Below right eye
+            "EXG7": [ 0.020,  0.090, -0.070], # Superior right orbicularis oris (Mouth)
+            "EXG8": [ 0.020,  0.090, -0.095], # Inferior right orbicularis oris (Mouth)
+        }
+
+        self.ch_pos = self.MONTAGE.get_positions()['ch_pos']
+        self.ch_pos.update(self.exg_pos)
+        
+        self.custom_montage = mne.channels.make_dig_montage(
+            ch_pos=self.ch_pos, 
+            coord_frame='head'
+        )
+
+        # self.custom_montage.plot(kind="3d")
         
     def get_raw_data(self, subject, session):
         rawdata, num_s = extract_subject_from_bdf(self.config.data_dir, subject, session)
@@ -96,11 +125,11 @@ class PreProcessingHandler:
             verbose=self.config.DBG
         )
     
-    def get_eeg_epochs(self, rawdata, baseline_epochs=None) -> mne.Epochs:
+    def get_eeg_epochs(self, rawdata) -> mne.Epochs:
         picks_eeg = mne.pick_types(
             rawdata.info,
             eeg=True,
-            exclude=["EXG1", "EXG2", "EXG3", "EXG4", "EXG5", "EXG6", "EXG7", "EXG8"],
+            exclude=self.exg_channels,
             stim=False,
         )
 
@@ -123,7 +152,7 @@ class PreProcessingHandler:
             rawdata.info,
             eeg=False,
             stim=False,
-            include=["EXG1", "EXG2", "EXG3", "EXG4", "EXG5", "EXG6", "EXG7", "EXG8"],
+            include=self.exg_channels,
         )
         return mne.Epochs(
             rawdata,
@@ -138,67 +167,233 @@ class PreProcessingHandler:
             verbose=self.config.DBG
         )
     
-    def apply_configured_ica(self, rawdata, eeg_epochs) -> mne.Epochs:
-        if not self.config.ica_bool: return eeg_epochs
+    def tag_faulty_trials(self, rawdata, subjet, session):
 
-        picks_vir = mne.pick_types(
+        report = extract_report(Path("./data"), session, subjet)
+
+        tagged_trials = report["EMG_trials"]
+        integer_trials = np.array([int(i) for i in tagged_trials])
+        tagged_trials_len = len(integer_trials)
+        print(f"contaminated trials ({tagged_trials_len}): {integer_trials}")
+
+        onsets = []
+        durations = []
+        # If True (default), annotated segments whose description begins with 'bad' are omitted
+        descriptions = ["bad"] * tagged_trials_len
+
+        for trial_idx in integer_trials:
+            event_sample = rawdata.event[trial_idx][0]
+            print(f"trial {trial_idx}: sample time {event_sample}")
+            onsets.append(event_sample / rawdata.info['sfreq'])
+            durations.append(4.5) # Based on tmin=-0.5, tmax=4
+
+        annotations = mne.Annotations(onset=onsets, duration=durations, description=descriptions)
+        rawdata.set_annotations(annotations)
+
+        return rawdata
+
+
+    def get_amplitude_stats(self, epochs):
+        data = epochs.get_data(copy=False)  # [epochs, channels, time]
+        # ptp across time for each epoch/channel
+        ptp = np.ptp(data, axis=-1) 
+        rms = np.sqrt(np.mean(data**2, axis=-1))
+        return {
+            "mean_ptp": np.mean(ptp) * 1e6, # converting to microvolts
+            "mean_rms": np.mean(rms) * 1e6,
+            "max_ptp": np.max(ptp) * 1e6
+        }
+    
+
+    def fit_configured_ica(self, rawdata) -> mne.preprocessing.ICA:
+        if not self.config.ica_bool: return None
+
+        rawdata.set_montage(self.custom_montage)
+
+        # Following High-pass filtering recommendations
+        filt_raw = rawdata.copy().filter(l_freq=1.0, h_freq=None)
+
+        eeg_picks = mne.pick_types(
             rawdata.info,
             eeg=True,
-            include=[
-                "EXG1",
-                "EXG2",
-                "EXG3",
-                "EXG4",
-                "EXG5",
-                "EXG6",
-                "EXG7",
-                "EXG8",
-            ],
+            exclude=self.exg_channels,
             stim=False,
         )
-        epochsEEG_full = mne.Epochs(
-            rawdata,
-            rawdata.event,
-            event_id=self.event_id,
-            tmin=-0.5,
-            tmax=4,
-            picks=picks_vir,
-            preload=True,
-            detrend=0,
-            decim=self.config.ds_rate,
-            baseline=None,
-            verbose=self.config.DBG
-            
-        )
+        # exg_picks = mne.pick_types(
+        #     rawdata.info,
+        #     eeg=False,
+        #     stim=False,
+        #     include=self.exg_channels,
+        # )
 
-        # Liberate Memory for ICA processing
-        del rawdata
+        # # Creating epochs with the EEG channels:
+        # eeg_epochs = mne.Epochs(
+        #     filt_raw,
+        #     rawdata.event,
+        #     event_id=self.event_id,
+        #     tmin=-0.5,
+        #     tmax=4,
+        #     picks=eeg_picks,
+        #     preload=True,
+        #     detrend=0,
+        #     decim=self.config.ds_rate,
+        #     baseline=None,
+        #     verbose=self.config.DBG
+        # )
+        # exg_epochs = mne.Epochs(
+        #     filt_raw,
+        #     rawdata.event,
+        #     event_id=self.event_id,
+        #     tmin=-0.5,
+        #     tmax=4,
+        #     picks=exg_picks,
+        #     preload=True,
+        #     detrend=0,
+        #     decim=self.config.ds_rate,
+        #     baseline=None,
+        #     verbose=self.config.DBG
+        # )
+
+        # # print(eeg_epochs.info)
+        # # print(exg_epochs.info)
+
+        # # # eeg_epochs.plot(n_epochs=5, n_channels=10, title="EEG Epochs", show=True)
+        # # # input()
+        # # # exg_epochs.plot(n_epochs=5, n_channels=10, title="EXG Epochs", show=True)
+        # # # input()
+
+        # eeg_stats = self.get_amplitude_stats(eeg_epochs)
+        # exg_stats = self.get_amplitude_stats(exg_epochs)
+
+        # print(f"EEG Mean PTP, RMS, and MAX PTP: {eeg_stats['mean_ptp']:.2f}, {eeg_stats['mean_rms']:.2f}, {eeg_stats['max_ptp']:.2f} µV")
+        # print(f"EXG Mean PTP, RMS, and MAX PTP: {exg_stats['mean_ptp']:.2f}, {exg_stats['mean_rms']:.2f}, {exg_stats['max_ptp']:.2f} µV")
+
+        # exit(0)
 
         # Creating the ICA object
         ica = mne.preprocessing.ICA(
             n_components=self.config.ica_components,
             random_state=self.config.ica_random_state,
             method=self.config.ica_method,
-            fit_params=self.config.ica_fit_params,
+            # fit_params=self.config.ica_fit_params,
+            max_iter="auto",
             verbose=self.config.DBG
         )
 
         # Fit ICA, calculate components
-        ica.fit(eeg_epochs)
+        # decim = 2 to speed things up a little
+        ica.fit(filt_raw, picks=eeg_picks, decim=2 , verbose=self.config.DBG)
+
+        return ica
+    
+    def save_ica_solution(self, ica, subject, session):
+        file_name = self.handle_folder_and_file_name(subject, session, "_ica.fif")
+        ica.save(file_name, overwrite=True)
+
+    def save_ica_solution_with_excludes(self, ica, subject, session):
+        file_name = self.handle_folder_and_file_name(subject, session, "_excluded_ica.fif")
+        ica.save(file_name, overwrite=True)
+
+    def load_ica_solution(self, subject, session):
+        file_name = self.handle_folder_and_file_name(subject, session, "_ica.fif")
+        ica = mne.preprocessing.read_ica(file_name, verbose=True)
+        return ica
+    
+    def load_ica_solution_with_excludes(self, subject, session):
+        file_name = self.handle_folder_and_file_name(subject, session, "_excluded_ica.fif")
+        ica = mne.preprocessing.read_ica(file_name, verbose=True)
+        return ica
+    
+
+    def find_excluded_components_and_report(self, ica, rawdata, subject, session):
+        # Create the report
+        report = mne.Report(title=f'ICA_S{subject}_B{session}')
+        
+        # Add raw epochs
+        report.add_raw(rawdata, f'RawData_S{subject}_B{session}', psd=True)
+
+        # Add ICA components
+        report.add_ica(ica, f'ICA_S{subject}_B{session}', inst=rawdata)
+
+        # filt_raw = rawdata.copy().filter(l_freq=1.0, h_freq=None)
+        # explained_var_ratio = ica.get_explained_variance_ratio(filt_raw)
+        # for channel_type, ratio in explained_var_ratio.items():
+        #     print(f"Fraction of {channel_type} variance explained by all components: {ratio}")
+
+        source_fig = ica.plot_sources(rawdata, show_scrollbars=False, show=False)
+        source_fig_name = self.handle_folder_and_file_name(subject, session, "sources.png")
+        source_fig.savefig(source_fig_name)
+
+        # 2. Plot all ICA sources
+        report.add_figure(source_fig, title=f'ICA Sources - S{subject}_B{session}')
+        
+        components_fig = ica.plot_components(show=False)
+        if isinstance(components_fig, list):
+            for idx, fig in enumerate(components_fig):
+                fig_name = self.handle_folder_and_file_name(subject, session, f"component_{idx}.png")
+                fig.savefig(fig_name)
+                report.add_figure(fig, title=f'ICA Component {idx} - S{subject}_B{session}')
+        else:
+            components_fig_name = self.handle_folder_and_file_name(subject, session, "components.png")
+            components_fig.savefig(components_fig_name)
+
+            # Plot ICA components spatial maps
+            report.add_figure(components_fig, title=f'ICA Components - S{subject}_B{session}')
+
         ica.exclude = []
-
-        exg_channels = [f"EXG{i}" for i in range(3, 9)]
         # Detect sources by correlation
-        for ch in exg_channels:
-            print(f"\nDetecting sources correlated with {ch}...")
-            eog_idx, scores = ica.find_bads_eog(epochsEEG_full, ch_name=ch)
+        for ch in self.Gaze_channels:
+            print(f"\nDetecting sources correlated with {ch} (Gaze)")
+            eog_idx, scores = ica.find_bads_eog(rawdata, ch_name=ch)
             ica.exclude.extend(eog_idx)
+            gaze_scores_fig = ica.plot_scores(scores, title=f"ICA components Gaze ({ch}) scores", show=False)
+            if len(eog_idx) > 0:
+                fig_sources = ica.plot_sources(rawdata, picks=eog_idx, show_scrollbars=False, show=False)
+                report.add_figure(fig_sources, title=f'Sources of Gaze Components ({ch}) - S{subject}_B{session}')
+            report.add_figure(gaze_scores_fig, title=f'ICA Component Scores Gaze ({ch}) - S{subject}_B{session}')
+
+            gaze_scores_fig_name = self.handle_folder_and_file_name(subject, session, f"gaze_scores_{ch}.png")
+            gaze_scores_fig.savefig(gaze_scores_fig_name)
+
+        for ch in self.Blinks_channels:
+            print(f"\nDetecting sources correlated with {ch} (Blink)")
+            eog_idx, scores = ica.find_bads_eog(rawdata, ch_name=ch)
+            ica.exclude.extend(eog_idx)
+            blink_scores_fig = ica.plot_scores(scores, title=f"ICA components Blink ({ch}) scores", show=False)
+            if len(eog_idx) > 0:
+                fig_sources = ica.plot_sources(rawdata, picks=eog_idx, show_scrollbars=False, show=False)
+                report.add_figure(fig_sources, title=f'Sources of Blink Components ({ch}) - S{subject}_B{session}')
+            report.add_figure(blink_scores_fig, title=f'ICA Component Scores Blink ({ch}) - S{subject}_B{session}')
+
+            blink_scores_fig_name = self.handle_folder_and_file_name(subject, session, f"blink_scores_{ch}.png")
+            blink_scores_fig.savefig(blink_scores_fig_name)
+
+        for ch in self.Mouth_channels:
+            print(f"\nDetecting sources correlated with {ch} (Mouth)")
+            eog_idx, scores = ica.find_bads_eog(rawdata, ch_name=ch)
+            ica.exclude.extend(eog_idx)
+            mouth_scores_fig = ica.plot_scores(scores, title=f"ICA components Mouth ({ch}) scores", show=False)
+            if len(eog_idx) > 0:
+                fig_sources = ica.plot_sources(rawdata, picks=eog_idx, show_scrollbars=False, show=False)
+                report.add_figure(fig_sources, title=f'Sources of Mouth Components ({ch}) - S{subject}_B{session}')
+            report.add_figure(mouth_scores_fig, title=f'ICA Component Scores Mouth ({ch}) - S{subject}_B{session}')
+
+            mouth_scores_fig_name = self.handle_folder_and_file_name(subject, session, f"mouth_scores_{ch}.png")
+            mouth_scores_fig.savefig(mouth_scores_fig_name)
+
+        # remove potential duplicates from the above computation
+        ica.exclude = sorted(list(set([int(x) for x in ica.exclude])))
 
 
-        if self.config.DBG: print("\nAppling ICA")
-        ica.apply(eeg_epochs, verbose=self.config.DBG)
+        # Add text explaining which components are suggested for exclusion
+        exclusion_text = f"Suggested components to exclude for EXG: {ica.exclude}. Total: {len(ica.exclude)} components."
+        report.add_html(f'<h3>ICA Exclusion Information</h3><p>{exclusion_text}</p>', title='ICA Exclusions')
+        
+        # Save the report
+        report_file = self.handle_folder_and_file_name(subject, session, "_ICA_report.html")
+        report.save(report_file, overwrite=True)
 
-        return eeg_epochs
+        return ica
 
     def save_events_file(self, events, subject, session):
         # Standarize and save events

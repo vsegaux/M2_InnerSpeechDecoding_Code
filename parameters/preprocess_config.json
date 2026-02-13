@@ -5,10 +5,10 @@
     "filter_bool": true ,
     "high_cut": 40,
     "notch_bool": true,
-    "ds_rate": 4,
-    "ica_bool": false,
-    "ica_components": null,
-    "ica_method": "infomax",
+    "ds_rate": 2,
+    "ica_bool": true,
+    "ica_components": 0.9999,
+    "ica_method": "picard",
     "ica_random_state": 23,
-    "DBG": false
+    "DBG": true
 }

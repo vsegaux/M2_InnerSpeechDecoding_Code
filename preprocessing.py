@@ -20,22 +20,31 @@ for N_S in tqdm(cfg.subjects, desc="Subjects"):
         print("Session: " + str(N_B))
 
         raw_data = pp_handler.get_raw_data(N_S, N_B)
+
         raw_data, events = pp_handler.correct_events_and_set_reference(raw_data, N_S, N_B)
-        raw_data = pp_handler.apply_configured_filtering(raw_data)
 
-        baseline_epochs = pp_handler.get_baseline_epochs(raw_data)
+        raw_data = pp_handler.tag_faulty_trials(raw_data, N_S, N_B)
 
-        eeg_epochs = pp_handler.get_eeg_epochs(raw_data, baseline_epochs)
+        fitted_ica = pp_handler.fit_configured_ica(raw_data)
 
-        # Deletes the raw data 'memory'
-        eeg_epochs = pp_handler.apply_configured_ica(raw_data, eeg_epochs)
+        pp_handler.save_ica_solution(fitted_ica, N_S, N_B)
 
-        pp_handler.save_events_file(events, N_S, N_B)
-        # saves and deletes the 'memory'
-        pp_handler.save_baseline(baseline_epochs, N_S, N_B)
-        pp_handler.save_eeg(eeg_epochs, N_S, N_B)
+        # fitted_ica = pp_handler.load_ica_solution(N_S, N_B)
 
-pp_handler.adhoc_fixes()
+        fitted_and_excluded_ica = pp_handler.find_excluded_components_and_report(fitted_ica, raw_data, N_S, N_B)
+
+        pp_handler.save_ica_solution_with_excludes(fitted_and_excluded_ica, N_S, N_B)
+
+        # fitted_and_excluded_ica =  pp_handler.load_ica_solution_with_excludes(N_S, N_B)
+
+        # fitted_and_excluded_ica.apply(raw_data)
+
+        # pp_handler.save_events_file(events, N_S, N_B)
+        # # saves and deletes the 'memory'
+        # pp_handler.save_baseline(baseline_epochs, N_S, N_B)
+        # pp_handler.save_eeg(eeg_epochs, N_S, N_B)
+
+# pp_handler.adhoc_fixes()
 
 # import mne
 # # sub-01_ses-01_eeg-epo.fif
