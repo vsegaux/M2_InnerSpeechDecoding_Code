@@ -2,6 +2,7 @@ from script_handlers.config_handler import PreProcessingConfiguration
 from script_handlers.preprocess_handler import PreProcessingHandler
 from tqdm import tqdm
 import argparse
+import gc
 
 parser = argparse.ArgumentParser()
 parser.add_argument("cfg_path", type=str)
@@ -15,6 +16,7 @@ pp_handler = PreProcessingHandler(cfg)
 
 print(cfg)
 for N_S in tqdm(cfg.subjects, desc="Subjects"):
+    gc.collect() # garbage collector
     for N_B in tqdm(cfg.sessions, desc="Sessions", leave=False):
         print("Subject: " + str(N_S))
         print("Session: " + str(N_B))
@@ -43,6 +45,10 @@ for N_S in tqdm(cfg.subjects, desc="Subjects"):
         # # saves and deletes the 'memory'
         # pp_handler.save_baseline(baseline_epochs, N_S, N_B)
         # pp_handler.save_eeg(eeg_epochs, N_S, N_B)
+    del raw_data
+    del events
+    del fitted_ica
+    del fitted_and_excluded_ica
 
 # pp_handler.adhoc_fixes()
 
