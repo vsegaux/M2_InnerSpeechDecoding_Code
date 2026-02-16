@@ -212,6 +212,7 @@ class PreProcessingHandler:
 
         # Following High-pass filtering recommendations
         filt_raw = rawdata.copy().filter(l_freq=1.0, h_freq=None)
+        filt_raw = filt_raw.notch_filter(np.arange(50, 251, 50))
 
         eeg_picks = mne.pick_types(
             rawdata.info,
@@ -284,7 +285,7 @@ class PreProcessingHandler:
         # decim = 2 to speed things up a little
         ica.fit(filt_raw, picks=eeg_picks, decim=2 , verbose=self.config.DBG)
 
-        return ica
+        return ica, filt_raw
     
     def save_ica_solution(self, ica, subject, session):
         file_name = self.handle_folder_and_file_name(subject, session, "_ica.fif")
@@ -305,22 +306,22 @@ class PreProcessingHandler:
         return ica
     
 
-    def find_excluded_components_and_report(self, ica, rawdata, subject, session):
+    def find_excluded_components_and_report(self, ica, rawdata, filtered_raw, subject, session):
         # Create the report
         report = mne.Report(title=f'ICA_S{subject}_B{session}')
         
         # Add raw epochs
-        report.add_raw(rawdata, f'RawData_S{subject}_B{session}', psd=True)
+        report.add_raw(filtered_raw, f'RawData_S{subject}_B{session}', psd=True)
 
         # Add ICA components
-        report.add_ica(ica, f'ICA_S{subject}_B{session}', inst=rawdata)
+        report.add_ica(ica, f'ICA_S{subject}_B{session}', inst=filtered_raw)
 
         # filt_raw = rawdata.copy().filter(l_freq=1.0, h_freq=None)
         # explained_var_ratio = ica.get_explained_variance_ratio(filt_raw)
         # for channel_type, ratio in explained_var_ratio.items():
         #     print(f"Fraction of {channel_type} variance explained by all components: {ratio}")
 
-        source_fig = ica.plot_sources(rawdata, show_scrollbars=False, show=False)
+        source_fig = ica.plot_sources(filtered_raw, show_scrollbars=False, show=False)
         source_fig_name = self.handle_folder_and_file_name(subject, session, "sources.png")
         source_fig.savefig(source_fig_name)
 
