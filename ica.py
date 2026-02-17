@@ -23,7 +23,9 @@ for N_S in tqdm(cfg.subjects, desc="Subjects"):
 
         raw_data = pp_handler.get_raw_data(N_S, N_B)
 
-        annotated_data = pp_handler.get_annotated_data(N_S, N_B)
+        annotated_data = pp_handler.get_annotated_data(N_S, N_B, "updated_eeg.fif") # "automatic_eeg.fif"
+
+        # TODO: Filter EXG channels from the bad ones in the automatic_eeg.fif
 
         raw_data = pp_handler.set_reference(raw_data)
 
