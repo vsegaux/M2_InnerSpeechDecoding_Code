@@ -76,6 +76,12 @@ class PreProcessingHandler:
         rawdata, num_s = extract_subject_from_bdf(self.config.data_dir, subject, session)
         return rawdata
     
+    def get_annotated_data(self, subject, session):
+        file_path = self.config.data_dir / (sub_name(subject) + "/ses-0" + str(session))
+        file_name = file_path / (sub_name(subject) + "_ses-0" + str(session) + "updated_eeg.fif")
+        print(f"Loading updated raw data from {file_name}")
+        return mne.io.read_raw(file_name, preload=True, verbose="WARNING")
+    
     def correct_events_and_set_reference(self, rawdata, subject, session):
         events = get_events_from_raw(rawdata, subject, session)
         if self.config.DBG: print(f"\nChecking events for subject {subject}, session {session}")
@@ -92,6 +98,55 @@ class PreProcessingHandler:
         rawdata.set_eeg_reference(ref_channels=self.Ref_channels)
 
         return rawdata, events
+    
+    def set_reference(self, rawdata):
+        rawdata.set_eeg_reference(ref_channels=self.Ref_channels)
+        return rawdata
+
+    def interactive_inspection(self, rawdata, subject, session):
+        print("Click on the channels that need to be marked as bad.")
+        print("Press 'a' to toggle annotation mode, then select contaminated spans on the plot.")
+        print("Close the plot window to continue.")
+
+        for group in ["A.", "B.", "C.", "D."]:
+            picks = mne.pick_channels_regexp(rawdata.ch_names, regexp=group)
+            rawdata.plot(order=picks, block=True, verbose=False, scalings={'eeg':40e-6})
+        
+        print(rawdata.info["bads"])
+
+        bads_str = ", ".join(rawdata.info["bads"])
+        line_to_write = f"Subj{subject}, Block{session}: [{bads_str}]\n"
+
+        with open('baddies.txt', 'a') as f:
+                f.write(line_to_write)
+       
+        return rawdata
+    
+    def correct_events_and_apply_montage(self, rawdata, subject, session):
+        events = get_events_from_raw(rawdata, subject, session)
+        if self.config.DBG: print(f"\nChecking events for subject {subject}, session {session}")
+
+        events = check_baseline_tags(events)
+        events = event_correction(events=events)
+
+        event_array = events.to_numpy()
+        event_array = np.array(event_array, dtype=int)
+
+        rawdata.event = event_array    
+        rawdata.set_montage(self.custom_montage)
+        
+        return rawdata, events
+    
+    def copy_annotations(self, rawdata, annotated_data):
+        rawdata.set_annotations(annotated_data.annotations)
+        rawdata.info['bads'] = annotated_data.info['bads']
+        return rawdata
+
+    def save_updated_raw(self, rawdata, subject, session):
+        file_path = self.config.data_dir / (sub_name(subject) + "/ses-0" + str(session))
+        file_name = file_path / (sub_name(subject) + "_ses-0" + str(session) + "updated_eeg.fif")
+        print(f"Saving updated raw data at {file_name}")
+        rawdata.save(file_name, fmt="double", split_size="2GB", overwrite=True)
 
     def apply_configured_filtering(self, rawdata):
         if self.config.notch_bool:
@@ -220,56 +275,6 @@ class PreProcessingHandler:
             exclude=self.exg_channels,
             stim=False,
         )
-        # exg_picks = mne.pick_types(
-        #     rawdata.info,
-        #     eeg=False,
-        #     stim=False,
-        #     include=self.exg_channels,
-        # )
-
-        # # Creating epochs with the EEG channels:
-        # eeg_epochs = mne.Epochs(
-        #     filt_raw,
-        #     rawdata.event,
-        #     event_id=self.event_id,
-        #     tmin=-0.5,
-        #     tmax=4,
-        #     picks=eeg_picks,
-        #     preload=True,
-        #     detrend=0,
-        #     decim=self.config.ds_rate,
-        #     baseline=None,
-        #     verbose=self.config.DBG
-        # )
-        # exg_epochs = mne.Epochs(
-        #     filt_raw,
-        #     rawdata.event,
-        #     event_id=self.event_id,
-        #     tmin=-0.5,
-        #     tmax=4,
-        #     picks=exg_picks,
-        #     preload=True,
-        #     detrend=0,
-        #     decim=self.config.ds_rate,
-        #     baseline=None,
-        #     verbose=self.config.DBG
-        # )
-
-        # # print(eeg_epochs.info)
-        # # print(exg_epochs.info)
-
-        # # # eeg_epochs.plot(n_epochs=5, n_channels=10, title="EEG Epochs", show=True)
-        # # # input()
-        # # # exg_epochs.plot(n_epochs=5, n_channels=10, title="EXG Epochs", show=True)
-        # # # input()
-
-        # eeg_stats = self.get_amplitude_stats(eeg_epochs)
-        # exg_stats = self.get_amplitude_stats(exg_epochs)
-
-        # print(f"EEG Mean PTP, RMS, and MAX PTP: {eeg_stats['mean_ptp']:.2f}, {eeg_stats['mean_rms']:.2f}, {eeg_stats['max_ptp']:.2f} µV")
-        # print(f"EXG Mean PTP, RMS, and MAX PTP: {exg_stats['mean_ptp']:.2f}, {exg_stats['mean_rms']:.2f}, {exg_stats['max_ptp']:.2f} µV")
-
-        # exit(0)
 
         # Creating the ICA object
         ica = mne.preprocessing.ICA(
@@ -311,7 +316,7 @@ class PreProcessingHandler:
         report = mne.Report(title=f'ICA_S{subject}_B{session}')
         
         # Add raw epochs
-        report.add_raw(filtered_raw, f'RawData_S{subject}_B{session}', psd=True)
+        report.add_raw(filtered_raw, f'RawData_S{subject}_B{session}', psd=True) # butterfly=False -> No more display of the raw channels over time...
 
         # Add ICA components
         report.add_ica(ica, f'ICA_S{subject}_B{session}', inst=filtered_raw)

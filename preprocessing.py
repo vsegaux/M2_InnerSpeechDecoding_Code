@@ -23,7 +23,9 @@ for N_S in tqdm(cfg.subjects, desc="Subjects"):
 
         raw_data = pp_handler.get_raw_data(N_S, N_B)
 
-        raw_data, events = pp_handler.correct_events_and_set_reference(raw_data, N_S, N_B)
+        raw_data, events = pp_handler.correct_events_and_apply_montage(raw_data, N_S, N_B)
+
+        raw_data = pp_handler.set_reference(raw_data)
 
         raw_data = pp_handler.tag_faulty_trials(raw_data, N_S, N_B)
 
@@ -52,7 +54,7 @@ for N_S in tqdm(cfg.subjects, desc="Subjects"):
         del fitted_ica
         del fitted_and_excluded_ica
 
-# pp_handler.adhoc_fixes()
+pp_handler.adhoc_fixes()
 
 # import mne
 # # sub-01_ses-01_eeg-epo.fif
