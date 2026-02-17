@@ -78,10 +78,10 @@ class PreProcessingHandler:
         rawdata, num_s = extract_subject_from_bdf(self.config.data_dir, subject, session)
         return rawdata
     
-    def get_annotated_data(self, subject, session):
+    def get_annotated_data(self, subject, session, updated_name):
         file_path = self.config.data_dir / (sub_name(subject) + "/ses-0" + str(session))
-        file_name = file_path / (sub_name(subject) + "_ses-0" + str(session) + "updated_eeg.fif")
-        print(f"Loading updated raw data from {file_name}")
+        file_name = file_path / (sub_name(subject) + "_ses-0" + str(session) + updated_name)
+        if self.config.DBG: print(f"Loading updated raw data from {file_name}")
         return mne.io.read_raw(file_name, preload=True, verbose="WARNING")
     
     def correct_events_and_set_reference(self, rawdata, subject, session):
@@ -160,6 +160,10 @@ class PreProcessingHandler:
     def copy_annotations(self, rawdata, annotated_data):
         rawdata.set_annotations(annotated_data.annotations)
         rawdata.info['bads'] = annotated_data.info['bads']
+
+        if self.config.DBG: print(f"\nCopied annotations: {rawdata.annotations}")
+        if self.config.DBG: print(f"Copied bad channels: {rawdata.info['bads']}")
+
         return rawdata
 
     def save_updated_raw(self, rawdata, subject, session, updated_file_name):
@@ -308,7 +312,7 @@ class PreProcessingHandler:
 
         # Fit ICA, calculate components
         # decim = 2 to speed things up a little
-        ica.fit(filt_raw, picks=eeg_picks, decim=2 , verbose=self.config.DBG)
+        ica.fit(filt_raw, picks=eeg_picks, decim=self.config.ds_rate, verbose=self.config.DBG)
 
         return ica, filt_raw
     

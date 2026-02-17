@@ -32,6 +32,8 @@ for N_S in tqdm(cfg.subjects, desc="Subjects"):
         # Get annotations and bad channels from the annotated data:
         raw_data = pp_handler.copy_annotations(raw_data, annotated_data)
 
+        del annotated_data
+
         ica, filtered_raw = pp_handler.fit_configured_ica(raw_data)
 
         pp_handler.save_ica_solution(ica, N_S, N_B)
@@ -43,7 +45,7 @@ for N_S in tqdm(cfg.subjects, desc="Subjects"):
         pp_handler.save_ica_solution_with_excludes(fitted_and_excluded_ica, N_S, N_B)
 
         del raw_data
-        del annotated_data
         del filtered_raw
         del ica
+        del fitted_and_excluded_ica
 
