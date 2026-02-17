@@ -6,5 +6,5 @@
     "high_cut": 40,
     "notch_bool": true,
     "ds_rate": 2,
-    "DBG": false
+    "DBG": true
 }

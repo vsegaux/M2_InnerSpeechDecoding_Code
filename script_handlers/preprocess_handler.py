@@ -3,6 +3,8 @@ from script_handlers.config_handler import PreProcessingConfiguration
 import mne
 import numpy as np
 
+from pyprep import NoisyChannels
+
 from lib.events_analysis import (
     event_correction,
     add_condition_tag,
@@ -108,16 +110,34 @@ class PreProcessingHandler:
         print("Press 'a' to toggle annotation mode, then select contaminated spans on the plot.")
         print("Close the plot window to continue.")
 
-        for group in ["A.", "B.", "C.", "D."]:
-            picks = mne.pick_channels_regexp(rawdata.ch_names, regexp=group)
-            rawdata.plot(order=picks, block=True, verbose=False, scalings={'eeg':40e-6})
+        picks = mne.pick_types(rawdata.info, eeg=True, exclude=self.exg_channels, stim=False)
+        # for group in ["A.", "B.", "C.", "D."]:
+            # picks = mne.pick_channels_regexp(rawdata.ch_names, regexp=["A.", "B.", "C.", "D."])
+        rawdata.plot(order=picks, block=True, verbose=False, scalings={'eeg':40e-6})
         
         print(rawdata.info["bads"])
 
         bads_str = ", ".join(rawdata.info["bads"])
         line_to_write = f"Subj{subject}, Block{session}: [{bads_str}]\n"
 
-        with open('baddies.txt', 'a') as f:
+        with open('inspected_baddies.txt', 'a') as f:
+                f.write(line_to_write)
+       
+        return rawdata
+    
+    def automatic_inspection(self, rawdata, subject, session):
+
+        pyprep_class = NoisyChannels(rawdata, do_detrend=False) # No detrend since data is already filtered 0.1-40Hz
+        pyprep_class.find_all_bads()
+        bads_list = pyprep_class.get_bads(verbose=True)
+
+        print(bads_list)
+        rawdata.info["bads"] = bads_list
+
+        bads_str = ", ".join(rawdata.info["bads"])
+        line_to_write = f"Subj{subject}, Block{session}: [{bads_str}]\n"
+
+        with open('automatic_baddies.txt', 'a') as f:
                 f.write(line_to_write)
        
         return rawdata
@@ -142,9 +162,9 @@ class PreProcessingHandler:
         rawdata.info['bads'] = annotated_data.info['bads']
         return rawdata
 
-    def save_updated_raw(self, rawdata, subject, session):
+    def save_updated_raw(self, rawdata, subject, session, updated_file_name):
         file_path = self.config.data_dir / (sub_name(subject) + "/ses-0" + str(session))
-        file_name = file_path / (sub_name(subject) + "_ses-0" + str(session) + "updated_eeg.fif")
+        file_name = file_path / (sub_name(subject) + "_ses-0" + str(session) + updated_file_name)
         print(f"Saving updated raw data at {file_name}")
         rawdata.save(file_name, fmt="double", split_size="2GB", overwrite=True)
 

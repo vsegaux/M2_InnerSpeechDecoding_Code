@@ -27,12 +27,14 @@ for N_S in tqdm(cfg.subjects, desc="Subjects"):
 
         raw_data, events = pp_handler.correct_events_and_apply_montage(raw_data, N_S, N_B)
 
-        filtered_raw = pp_handler.apply_configured_filtering(raw_data, N_S, N_B)
+        filtered_raw = pp_handler.apply_configured_filtering(raw_data)
 
         filtered_annotated_raw = pp_handler.interactive_inspection(filtered_raw, N_S, N_B)
 
+        # filtered_annotated_raw = pp_handler.automatic_inspection(filtered_raw, N_S, N_B)
+
         # Saving alongside the raw .bdf file
-        pp_handler.save_updated_raw(filtered_annotated_raw, N_S, N_B)
+        pp_handler.save_updated_raw(filtered_annotated_raw, N_S, N_B, "updated_eeg.fif") # "automatic_eeg.fif"
 
         del raw_data
         del filtered_raw
