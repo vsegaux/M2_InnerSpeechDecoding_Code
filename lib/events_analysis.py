@@ -82,7 +82,7 @@ def event_correction(events: pd.DataFrame) -> pd.DataFrame:
         ValueError: If input DataFrame doesn't have at least 3 columns
         Exception: If corrected event sequence fails sanity checks
     """
-    print("Starting event correction process...")
+    # print("Starting event correction process...")
 
     # Step 1: Validate input and prepare clean working data
     events_df = _validate_input_dataframe(events)
@@ -106,7 +106,7 @@ def event_correction(events: pd.DataFrame) -> pd.DataFrame:
     # Step 6: Run comprehensive sanity checks on corrected events
     _validate_corrected_events(event_count_fix)
 
-    print("Event correction process completed successfully")
+    # print("Event correction process completed successfully")
     return corrected_events_df
 
 
@@ -279,7 +279,7 @@ def _detect_sequence_warnings(
 
         if missing_code is not None:
             warning_msg = f"Warning, missing code {missing_code} at position {i}"
-            print(warning_msg)
+            # print(warning_msg)
 
             warnings.append(
                 {
@@ -344,7 +344,7 @@ def _apply_event_corrections(
         print("No warnings detected, no corrections needed")
         return events_df
 
-    print(f"Applying {len(warnings)} corrections to events")
+    # print(f"Applying {len(warnings)} corrections to events")
 
     # Generate correction rows for all detected issues
     correction_rows = []
@@ -398,7 +398,7 @@ def _validate_corrected_events(event_count_fix: np.ndarray):
     ]
     if not all(count == 1 for count in start_counts):
         raise Exception("Missing or duplicate start codes")
-    print("Start codes OK")
+    # print("Start codes OK")
 
     # Check 2: Block consistency (15, 16, 51 counts should follow specific relationship)
     count_15 = _get_event_count(event_count_fix, 15)
@@ -407,7 +407,7 @@ def _validate_corrected_events(event_count_fix: np.ndarray):
 
     if not (count_15 == count_16 and count_15 == count_51 + 1):
         raise Exception("Missing or inconsistent blocks")
-    print("Blocks OK")
+    # print("Blocks OK")
 
     # Check 3: Tags (31-34) should all have equal counts
     tag_counts = [
@@ -415,7 +415,7 @@ def _validate_corrected_events(event_count_fix: np.ndarray):
     ]
     if not all(count == tag_counts[0] for count in tag_counts):
         raise Exception("Missing or inconsistent tags")
-    print("Tags OK")
+    # print("Tags OK")
 
     # Check 4: Marks (42, 44, 45, 46) should all have equal counts
     mark_counts = [
@@ -423,7 +423,7 @@ def _validate_corrected_events(event_count_fix: np.ndarray):
     ]
     if not all(count == mark_counts[0] for count in mark_counts):
         raise Exception("Missing or inconsistent marks, got " + str(mark_counts))
-    print("Marks OK")
+    # print("Marks OK")
 
     # Check 5: Cognitive control - questions should match answers
     question_count = _get_event_count(event_count_fix, 17)
@@ -433,7 +433,7 @@ def _validate_corrected_events(event_count_fix: np.ndarray):
 
     if question_count != total_answers:
         raise Exception("Missing cognitive control question/answer pairs")
-    print("Cognitive control OK")
+    # print("Cognitive control OK")
 
 
 def cognitive_control_check(events: pd.DataFrame) -> Tuple[int, int]:
@@ -707,7 +707,7 @@ def check_baseline_tags(events: pd.DataFrame) -> pd.DataFrame:
 
     # The tag 14 (end of baseline) should be in the 4th row in the 3rd column
     if int(events.loc[3, "Code"]) != 14:
-        print("Adding missing baseline end tag...")
+        # print("Adding missing baseline end tag...")
 
         # Baseline duration is 15 seconds, sampling freq assumed 1024
         baseline_duration = 15 * 1024  # 15 seconds * 1024 Hz
@@ -730,7 +730,7 @@ def check_baseline_tags(events: pd.DataFrame) -> pd.DataFrame:
         ).reset_index(drop=True)
 
     else:
-        print("Baseline tags are correct")
+        # print("Baseline tags are correct")
         events_corrected = events
 
     return events_corrected

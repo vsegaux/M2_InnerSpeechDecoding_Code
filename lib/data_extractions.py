@@ -290,12 +290,12 @@ def get_events_from_raw(rawdata, N_S, N_B):
     # Subject 10  on Block 1 have a spureos trigger
     if N_S == 10 and N_B == 1:
         events = mne.find_events(
-            rawdata, initial_event=True, consecutive=True, min_duration=0.002
+            rawdata, initial_event=True, consecutive=True, min_duration=0.002, verbose=False
         )
         # The different load of the events delet
         # the spureos trigger but also the Baseline finish mark
     else:
-        events = mne.find_events(rawdata, initial_event=True, consecutive=True)
+        events = mne.find_events(rawdata, initial_event=True, consecutive=True, verbose=False)
 
     events = pd.DataFrame(events, columns=["Time", "Trigger", "Code"])
 
