@@ -1,3 +1,17 @@
+# TODO
+
+- Remove EXG channels from bad_channels that where automatically computed.
+- Compute ICA on manually checked data
+    - Fit on raw data, filtered 1Hz and Notch (50Hz)
+    - Fetch annotations and bad channels from manual checked
+- Compute ICA on automatically checked data:
+    - Fit on raw data, filtered 1Hz and Notch (50Hz)
+    - Fetch annotations from manual checked
+    - Fetch bad channels from auto check
+- Apply ICA on raw filtered data [0.1, 40]Hz
+- Interpolate bad channels from that data (in both situations from above)
+- Epochs creation and rejection of reject={“eeg": 150e-6}
+
 # Data
 
 Database is to be downloaded and place at the root of this repo, inside a 'data' folder (https://sdrive.cnrs.fr/s/sLcaYwy7wYpWgok).
