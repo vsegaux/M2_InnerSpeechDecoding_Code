@@ -11,19 +11,22 @@ from functools import partial
 def process_single_session(session_info, cfg_path):
     N_S, N_B = session_info
     
-    # Re-initialize handlers inside the process to avoid pickling issues
     cfg = PreProcessingConfiguration.from_json(cfg_path)
     pp_handler = PreProcessingHandler(cfg)
     
     try:
         raw_data = pp_handler.get_raw_data(N_S, N_B)
         annotated_data = pp_handler.get_annotated_data(N_S, N_B, "updated_eeg.fif")
+
+        raw_data, _ = pp_handler.correct_events_and_apply_montage(raw_data, N_S, N_B)
         
-        raw_data = pp_handler.copy_annotations(raw_data, annotated_data)
+        # Add annotations from the EMG report file
+        raw_data = pp_handler.tag_faulty_trials(raw_data, N_S, N_B)
+        # Get annotations and bad channels from the annotated data:
+        raw_data = pp_handler.append_annotations_and_bad_channels(raw_data, annotated_data)
         raw_data = pp_handler.set_reference(raw_data)
         
-        if 'annotated_data' in locals():
-                annotated_data._data = None 
+        if 'annotated_data' in locals(): annotated_data._data = None 
         del annotated_data
         gc.collect()
 
@@ -36,11 +39,9 @@ def process_single_session(session_info, cfg_path):
         pp_handler.save_ica_solution_with_excludes(fitted_and_excluded_ica, N_S, N_B)
 
 
-        if 'filtered_raw' in locals():
-                filtered_raw._data = None 
+        if 'filtered_raw' in locals(): filtered_raw._data = None 
         del filtered_raw
-        if 'raw_data' in locals():
-                raw_data._data = None 
+        if 'raw_data' in locals(): raw_data._data = None 
         del raw_data
         gc.collect()
         

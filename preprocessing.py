@@ -25,9 +25,9 @@ for N_S in tqdm(cfg.subjects, desc="Subjects"):
 
         raw_data, events = pp_handler.correct_events_and_apply_montage(raw_data, N_S, N_B)
 
-        raw_data = pp_handler.set_reference(raw_data)
-
         raw_data = pp_handler.tag_faulty_trials(raw_data, N_S, N_B)
+        
+        raw_data = pp_handler.set_reference(raw_data)
 
         fitted_ica, filtered_raw = pp_handler.fit_configured_ica(raw_data)
 

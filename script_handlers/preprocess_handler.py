@@ -157,12 +157,15 @@ class PreProcessingHandler:
         
         return rawdata, events
     
-    def copy_annotations(self, rawdata, annotated_data):
-        rawdata.set_annotations(annotated_data.annotations)
-        rawdata.info['bads'] = annotated_data.info['bads']
+    def append_annotations_and_bad_channels(self, rawdata, annotated_data):
+        cur_annotations = rawdata.annotations if rawdata.annotations is not None else mne.Annotations([], [], [])
+        full_annotations = cur_annotations + annotated_data.annotations
+        # set_annotations overrides the previous ones
+        rawdata = rawdata.set_annotations(full_annotations)
+        rawdata.info['bads'].extend(annotated_data.info['bads'])
 
-        if self.config.DBG: print(f"\nCopied annotations: {rawdata.annotations}")
-        if self.config.DBG: print(f"Copied bad channels: {rawdata.info['bads']}")
+        if self.config.DBG: print(f"\nFull annotations: {rawdata.annotations}")
+        if self.config.DBG: print(f"Full bad channels: {rawdata.info['bads']}")
 
         return rawdata
 
@@ -267,7 +270,9 @@ class PreProcessingHandler:
             durations.append(4.5) # Based on tmin=-0.5, tmax=4
 
         annotations = mne.Annotations(onset=onsets, duration=durations, description=descriptions)
-        rawdata.set_annotations(annotations)
+        prev_annotations = rawdata.annotations if rawdata.annotations is not None else mne.Annotations([], [], [])
+        full_annotations = prev_annotations + annotations
+        rawdata.set_annotations(full_annotations)
 
         return rawdata
 
