@@ -341,7 +341,7 @@ def _apply_event_corrections(
         pd.DataFrame: Corrected events DataFrame with missing events inserted
     """
     if not warnings:
-        print("No warnings detected, no corrections needed")
+        # print("No warnings detected, no corrections needed")
         return events_df
 
     # print(f"Applying {len(warnings)} corrections to events")
