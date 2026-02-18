@@ -158,7 +158,9 @@ class PreProcessingHandler:
         return rawdata, events
     
     def append_annotations_and_bad_channels(self, rawdata, annotated_data):
-        cur_annotations = rawdata.annotations if rawdata.annotations is not None else mne.Annotations([], [], [])
+        cur_annotations = rawdata.annotations if rawdata.annotations is not None else mne.Annotations([], [], [], orig_time=rawdata.info['meas_date'])
+        print(f"meas time: {rawdata.info['meas_date']}")
+        print(f"origin time of annotated_data: {annotated_data.orig_time}")
         full_annotations = cur_annotations + annotated_data.annotations
         # set_annotations overrides the previous ones
         rawdata = rawdata.set_annotations(full_annotations)
@@ -269,8 +271,8 @@ class PreProcessingHandler:
             onsets.append(event_sample / rawdata.info['sfreq'])
             durations.append(4.5) # Based on tmin=-0.5, tmax=4
 
-        annotations = mne.Annotations(onset=onsets, duration=durations, description=descriptions)
-        prev_annotations = rawdata.annotations if rawdata.annotations is not None else mne.Annotations([], [], [])
+        annotations = mne.Annotations(onset=onsets, duration=durations, description=descriptions, orig_time=rawdata.info['meas_date'])
+        prev_annotations = rawdata.annotations if rawdata.annotations is not None else mne.Annotations([], [], [], orig_time=rawdata.info['meas_date'])
         full_annotations = prev_annotations + annotations
         rawdata.set_annotations(full_annotations)
 
