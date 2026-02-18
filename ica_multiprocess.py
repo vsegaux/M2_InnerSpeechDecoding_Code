@@ -19,8 +19,8 @@ def process_single_session(session_info, cfg_path):
         raw_data = pp_handler.get_raw_data(N_S, N_B)
         annotated_data = pp_handler.get_annotated_data(N_S, N_B, "updated_eeg.fif")
         
-        raw_data = pp_handler.set_reference(raw_data)
         raw_data = pp_handler.copy_annotations(raw_data, annotated_data)
+        raw_data = pp_handler.set_reference(raw_data)
         
         if 'annotated_data' in locals():
                 annotated_data._data = None 
