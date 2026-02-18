@@ -159,8 +159,8 @@ class PreProcessingHandler:
     
     def append_annotations_and_bad_channels(self, rawdata, annotated_data):
         cur_annotations = rawdata.annotations if rawdata.annotations is not None else mne.Annotations([], [], [], orig_time=rawdata.info['meas_date'])
-        print(f"meas time: {rawdata.info['meas_date']}")
-        print(f"origin time of annotated_data: {annotated_data.orig_time}")
+        # print(f"meas time: {rawdata.info['meas_date']}")
+        # print(f"origin time of annotated_data: {annotated_data.annotations.orig_time}")
         full_annotations = cur_annotations + annotated_data.annotations
         # set_annotations overrides the previous ones
         rawdata = rawdata.set_annotations(full_annotations)
