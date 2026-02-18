@@ -177,10 +177,10 @@ class PreProcessingHandler:
 
     def apply_configured_filtering(self, rawdata):
         if self.config.notch_bool:
-            rawdata = mne.io.Raw.notch_filter(rawdata, freqs=50, verbose=self.config.DBG)
+            rawdata = mne.io.Raw.notch_filter(rawdata, freqs=50, verbose=False)
 
         if self.config.filter_bool:
-            rawdata.filter(self.config.low_cut, self.config.high_cut, verbose=self.config.DBG)
+            rawdata.filter(self.config.low_cut, self.config.high_cut, verbose=False)
 
         return rawdata
 
@@ -295,8 +295,8 @@ class PreProcessingHandler:
         rawdata.set_montage(self.custom_montage)
 
         # Following High-pass filtering recommendations
-        filt_raw = rawdata.copy().filter(l_freq=1.0, h_freq=None, verbose=self.config.DBG)
-        filt_raw = filt_raw.notch_filter(np.arange(50, 251, 50), verbose=self.config.DBG)
+        filt_raw = rawdata.copy().filter(l_freq=1.0, h_freq=None, verbose=False)
+        filt_raw = filt_raw.notch_filter(np.arange(50, 251, 50), verbose=False)
 
         eeg_picks = mne.pick_types(
             rawdata.info,
@@ -378,7 +378,7 @@ class PreProcessingHandler:
         # Detect sources by correlation
         for ch in self.Gaze_channels:
             print(f"\nDetecting sources correlated with {ch} (Gaze)")
-            eog_idx, scores = ica.find_bads_eog(rawdata, ch_name=ch)
+            eog_idx, scores = ica.find_bads_eog(rawdata, ch_name=ch, verbose=False)
             ica.exclude.extend(eog_idx)
             gaze_scores_fig = ica.plot_scores(scores, title=f"ICA components Gaze ({ch}) scores", show=False)
             if len(eog_idx) > 0:
@@ -391,7 +391,7 @@ class PreProcessingHandler:
 
         for ch in self.Blinks_channels:
             print(f"\nDetecting sources correlated with {ch} (Blink)")
-            eog_idx, scores = ica.find_bads_eog(rawdata, ch_name=ch)
+            eog_idx, scores = ica.find_bads_eog(rawdata, ch_name=ch, verbose=False)
             ica.exclude.extend(eog_idx)
             blink_scores_fig = ica.plot_scores(scores, title=f"ICA components Blink ({ch}) scores", show=False)
             if len(eog_idx) > 0:
@@ -404,7 +404,7 @@ class PreProcessingHandler:
 
         for ch in self.Mouth_channels:
             print(f"\nDetecting sources correlated with {ch} (Mouth)")
-            eog_idx, scores = ica.find_bads_eog(rawdata, ch_name=ch)
+            eog_idx, scores = ica.find_bads_eog(rawdata, ch_name=ch, verbose=False)
             ica.exclude.extend(eog_idx)
             mouth_scores_fig = ica.plot_scores(scores, title=f"ICA components Mouth ({ch}) scores", show=False)
             if len(eog_idx) > 0:
