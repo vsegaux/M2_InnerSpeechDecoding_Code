@@ -24,7 +24,7 @@ for N_S in tqdm(cfg.subjects, desc="Subjects"):
 
         raw_data = pp_handler.get_raw_data(N_S, N_B)
 
-        annotated_data = pp_handler.get_annotated_data(N_S, N_B, "updated_eeg.fif") # "automatic_eeg.fif"
+        annotated_data = pp_handler.get_annotated_data(N_S, N_B, "strict_updated_eeg.fif") # "automatic_eeg.fif"
 
         raw_data, _ = pp_handler.correct_events_and_apply_montage(raw_data, N_S, N_B)
 
