@@ -25,6 +25,9 @@ def process_single_session(session_info, cfg_path):
         # Get annotations and bad channels from the annotated data:
         raw_data = pp_handler.append_annotations_and_bad_channels(raw_data, annotated_data)
         raw_data = pp_handler.set_reference(raw_data)
+
+        print_str = f"\nSubject: {N_S}, Session: {N_B} -- Bad channels: {raw_data.info['bads']} -- Annotations: {raw_data.annotations}\n"
+        tqdm.write(print_str)
         
         if 'annotated_data' in locals(): annotated_data._data = None 
         del annotated_data
@@ -32,6 +35,8 @@ def process_single_session(session_info, cfg_path):
 
         ica, filtered_raw = pp_handler.fit_configured_ica(raw_data)
         pp_handler.save_ica_solution(ica, N_S, N_B)
+        print_str = f"Subject: {N_S}, Session: {N_B}\nICA fitted successfully.\n"
+        tqdm.write(print_str)
 
         fitted_and_excluded_ica = pp_handler.find_excluded_components_and_report(
             ica, raw_data, filtered_raw, N_S, N_B

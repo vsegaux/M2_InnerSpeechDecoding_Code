@@ -8,5 +8,5 @@
     "ica_components": 0.9999,
     "ica_method": "picard",
     "ica_random_state": 23,
-    "DBG": true
+    "DBG": false
 }

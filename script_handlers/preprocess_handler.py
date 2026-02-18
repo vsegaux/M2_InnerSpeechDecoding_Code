@@ -102,7 +102,7 @@ class PreProcessingHandler:
         return rawdata, events
     
     def set_reference(self, rawdata):
-        rawdata.set_eeg_reference(ref_channels=self.Ref_channels)
+        rawdata.set_eeg_reference(ref_channels=self.Ref_channels, verbose=self.config.DBG)
         return rawdata
 
     def interactive_inspection(self, rawdata, subject, session):
@@ -256,7 +256,7 @@ class PreProcessingHandler:
         tagged_trials = report["EMG_trials"]
         integer_trials = np.array([int(i) for i in tagged_trials])
         tagged_trials_len = len(integer_trials)
-        print(f"contaminated trials ({tagged_trials_len}): {integer_trials}")
+        if self.config.DBG: print(f"contaminated trials ({tagged_trials_len}): {integer_trials}")
 
         onsets = []
         durations = []
@@ -265,7 +265,7 @@ class PreProcessingHandler:
 
         for trial_idx in integer_trials:
             event_sample = rawdata.event[trial_idx][0]
-            print(f"trial {trial_idx}: sample time {event_sample}")
+            if self.config.DBG: print(f"trial {trial_idx}: sample time {event_sample}")
             onsets.append(event_sample / rawdata.info['sfreq'])
             durations.append(4.5) # Based on tmin=-0.5, tmax=4
 
@@ -295,8 +295,8 @@ class PreProcessingHandler:
         rawdata.set_montage(self.custom_montage)
 
         # Following High-pass filtering recommendations
-        filt_raw = rawdata.copy().filter(l_freq=1.0, h_freq=None)
-        filt_raw = filt_raw.notch_filter(np.arange(50, 251, 50))
+        filt_raw = rawdata.copy().filter(l_freq=1.0, h_freq=None, verbose=self.config.DBG)
+        filt_raw = filt_raw.notch_filter(np.arange(50, 251, 50), verbose=self.config.DBG)
 
         eeg_picks = mne.pick_types(
             rawdata.info,
@@ -323,26 +323,25 @@ class PreProcessingHandler:
     
     def save_ica_solution(self, ica, subject, session):
         file_name = self.handle_folder_and_file_name(subject, session, "_ica.fif")
-        ica.save(file_name, overwrite=True)
+        ica.save(file_name, overwrite=True, verbose=self.config.DBG)
 
     def save_ica_solution_with_excludes(self, ica, subject, session):
         file_name = self.handle_folder_and_file_name(subject, session, "_excluded_ica.fif")
-        ica.save(file_name, overwrite=True)
-
+        ica.save(file_name, overwrite=True, verbose=self.config.DBG)
     def load_ica_solution(self, subject, session):
         file_name = self.handle_folder_and_file_name(subject, session, "_ica.fif")
-        ica = mne.preprocessing.read_ica(file_name, verbose=True)
+        ica = mne.preprocessing.read_ica(file_name, verbose=self.config.DBG)
         return ica
     
     def load_ica_solution_with_excludes(self, subject, session):
         file_name = self.handle_folder_and_file_name(subject, session, "_excluded_ica.fif")
-        ica = mne.preprocessing.read_ica(file_name, verbose=True)
+        ica = mne.preprocessing.read_ica(file_name, verbose=self.config.DBG)
         return ica
     
 
     def find_excluded_components_and_report(self, ica, rawdata, filtered_raw, subject, session):
         # Create the report
-        report = mne.Report(title=f'ICA_S{subject}_B{session}')
+        report = mne.Report(title=f'ICA_S{subject}_B{session}', verbose=self.config.DBG)
         
         # Add raw epochs
         report.add_raw(filtered_raw, f'RawData_S{subject}_B{session}', psd=True) # butterfly=False -> No more display of the raw channels over time...
