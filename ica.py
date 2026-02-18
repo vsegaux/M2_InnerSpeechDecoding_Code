@@ -18,6 +18,7 @@ print(cfg)
 for N_S in tqdm(cfg.subjects, desc="Subjects"):
     gc.collect() # garbage collector
     for N_B in tqdm(cfg.sessions, desc="Sessions", leave=False):
+        gc.collect() # garbage collector
         print("Subject: " + str(N_S))
         print("Session: " + str(N_B))
 
@@ -32,6 +33,7 @@ for N_S in tqdm(cfg.subjects, desc="Subjects"):
         # Get annotations and bad channels from the annotated data:
         raw_data = pp_handler.copy_annotations(raw_data, annotated_data)
 
+        if 'annotated_data' in locals(): annotated_data._data = None 
         del annotated_data
 
         ica, filtered_raw = pp_handler.fit_configured_ica(raw_data)
@@ -44,8 +46,12 @@ for N_S in tqdm(cfg.subjects, desc="Subjects"):
 
         pp_handler.save_ica_solution_with_excludes(fitted_and_excluded_ica, N_S, N_B)
 
+        if 'raw_data' in locals(): raw_data._data = None 
         del raw_data
+        if 'filtered_raw' in locals(): filtered_raw._data = None 
         del filtered_raw
+        if 'ica' in locals(): ica._data = None 
         del ica
+        if 'fitted_and_excluded_ica' in locals(): fitted_and_excluded_ica._data = None 
         del fitted_and_excluded_ica
 
