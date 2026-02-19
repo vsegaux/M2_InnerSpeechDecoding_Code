@@ -4,6 +4,8 @@ from tqdm import tqdm
 import argparse
 import gc
 
+import mne
+
 parser = argparse.ArgumentParser()
 parser.add_argument("cfg_path", type=str)
 

@@ -103,35 +103,29 @@ class PreProcessingConfiguration:
 
     data_dir: Path = Path("./ds003626")
     save_dir: Path = data_dir / "derivatives"
+    ica_dir: Path = Path("./ds003626/derivatives/LC0.1_HC40_Notch_False_DS2_ICATrue")
     folder_name_base: str = ""
 
     filter_bool: bool = False
-    low_cut : Optional[float] = 0.5 # If None: no high-pass
+    low_cut : Optional[float] = 0.1 # If None: no high-pass
     high_cut : Optional[float] = 100 # If None: no low-pass
 
     notch_bool : bool = False # Notch 50 Hz
 
+    baseline_bool : bool = True
+
     ds_rate: int = 4
 
-    ica_bool: bool = False
-    ica_components: Optional[float] = None # selects the smallest number of components required to explain the cumulative variance of the data greater than 'ica_components'
-    # ica_components = None implies 0.999999 
-    ica_method: str =  "infomax" # default ICA would be 'fastica'
+    ica_bool: bool = True
+    ica_components: Optional[float] = 0.9999 # selects the smallest number of components required to explain the cumulative variance of the data greater than 'ica_components'
+    ica_method: str =  "picard" # default ICA would be 'fastica'
     ica_fit_params = dict(extended=True) # for extended 'infomax' or 'picard' method
     ica_random_state: int = 23
-
-    # Currently not used:
-    emg_filter_low_cut: int = 1
-    emg_filter_high_cut: int = 20
-    emg_window_len: float = 0.5
-    emg_window_step: float = 0.05
-    emg_std_times: int = 3
-
 
     DBG: bool = False
 
     def __post_init__(self):
-        self.folder_name_base = f"LC{self.low_cut}_HC{self.high_cut}_Notch_{self.notch_bool}_DS{self.ds_rate}_ICA{self.ica_bool}"
+        self.folder_name_base = f"LC{self.low_cut}_HC{self.high_cut}_Notch_{self.notch_bool}_DS{self.ds_rate}_ICA{self.ica_bool}_Baseline{self.baseline_bool}"
         # TODO: manage ICA better
         # TODO: manage baseline
         self.save_dir = Path(self.save_dir) / self.folder_name_base

@@ -179,9 +179,11 @@ class PreProcessingHandler:
 
     def apply_configured_filtering(self, rawdata):
         if self.config.notch_bool:
-            rawdata = mne.io.Raw.notch_filter(rawdata, freqs=50, verbose=False)
+            if self.config.DBG: print(f"\nApplying Notch filter at 50Hz and harmonics")
+            rawdata = mne.io.Raw.notch_filter(rawdata, freqs=np.arange(50, 251, 50), verbose=False)
 
         if self.config.filter_bool:
+            if self.config.DBG: print(f"\nApplying configured filter at LC {self.config.low_cut}Hz and HC {self.config.high_cut}Hz")
             rawdata.filter(self.config.low_cut, self.config.high_cut, verbose=False)
 
         return rawdata
@@ -217,6 +219,8 @@ class PreProcessingHandler:
             stim=False,
         )
 
+        if self.config.DBG: print("\nConstructing EEG epochs")
+
         return mne.Epochs(
             rawdata,
             rawdata.event,
@@ -227,7 +231,8 @@ class PreProcessingHandler:
             preload=True,
             detrend=0,
             decim=self.config.ds_rate,
-            baseline=None,
+            baseline=((None, 0) if self.config.baseline_bool else None),
+            reject={"eeg": 150e-6},
             verbose=self.config.DBG
         )
     
@@ -278,6 +283,9 @@ class PreProcessingHandler:
 
         return rawdata
 
+    def interpolate_bad_channels(self, rawdata: mne.io.Raw) -> mne.io.Raw:
+        if self.config.DBG: print("\nInterpolating bad channels")
+        return rawdata.interpolate_bads(exclude=self.exg_channels)
 
     def get_amplitude_stats(self, epochs):
         data = epochs.get_data(copy=False)  # [epochs, channels, time]
@@ -331,12 +339,12 @@ class PreProcessingHandler:
         file_name = self.handle_folder_and_file_name(subject, session, "_excluded_ica.fif")
         ica.save(file_name, overwrite=True, verbose=self.config.DBG)
     def load_ica_solution(self, subject, session):
-        file_name = self.handle_folder_and_file_name(subject, session, "_ica.fif")
+        file_name = self.get_ica_folder_and_file_name(subject, session, "_ica.fif")
         ica = mne.preprocessing.read_ica(file_name, verbose=self.config.DBG)
         return ica
     
     def load_ica_solution_with_excludes(self, subject, session):
-        file_name = self.handle_folder_and_file_name(subject, session, "_excluded_ica.fif")
+        file_name = self.get_ica_folder_and_file_name(subject, session, "_excluded_ica.fif")
         ica = mne.preprocessing.read_ica(file_name, verbose=self.config.DBG)
         return ica
     
@@ -440,20 +448,26 @@ class PreProcessingHandler:
 
         # Save events
         file_name = self.handle_folder_and_file_name(subject, session, "_events.dat")
+        if self.config.DBG: print(f"Saing events file at {file_name}")
         events.to_csv(file_name, index=False)
 
     def save_baseline(self, baseline_epochs, subject, session):
         file_name = self.handle_folder_and_file_name(subject, session, "_baseline-epo.fif")
+        if self.config.DBG: print(f"Saing baseline epochs at {file_name}")
         baseline_epochs.save(file_name, fmt="double", split_size="2GB", overwrite=True)
-        del baseline_epochs
 
     def save_eeg(self, eeg_epochs, subject, session):
         file_name = self.handle_folder_and_file_name(subject, session, "_eeg-epo.fif")
+        if self.config.DBG: print(f"Saing eeg epochs at {file_name}")
         eeg_epochs.save(file_name, fmt="double", split_size="2GB", overwrite=True)
-        del eeg_epochs
 
     def adhoc_fixes(self):
         if 3 in self.config.subjects: adhoc_subject_3(root_dir=self.config.save_dir)
+
+    def get_ica_folder_and_file_name(self, subject, session, file_suffix):
+        file_path = self.config.ica_dir / (sub_name(subject) + "/ses-0" + str(session))
+        ensure_dir(str(file_path))
+        return file_path / (sub_name(subject) + "_ses-0" + str(session) + file_suffix)
 
     def handle_folder_and_file_name(self, subject, session, file_suffix):
         file_path = self.config.save_dir / (sub_name(subject) + "/ses-0" + str(session))
