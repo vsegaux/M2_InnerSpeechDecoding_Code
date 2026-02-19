@@ -1,0 +1,19 @@
+{
+    "test_condition": "IUDLR",
+    "stim_onset": 0,
+    "stim_offset": 0.5,
+    "t_start": -0.5,
+    "t_end": 2.0,
+    "avg_n_trials": 5,
+    "classifier_type": "lda",
+    "cv_folds": 4,
+    "pca_components": null,
+    "hilbert": true,
+    "save_fig": true,
+    "data_path": "./ds003626",
+    "results_path": "results\\GS_good_ICA\\LC0.1_HC40_Notch_True_DS4_ICATrue_BaselineTrue\\IUDLR_lda__hilbert_AVG5",
+    "res_folder_name_base": "IUDLR_lda__hilbert_AVG5",
+    "data_type": "LC0.1_HC40_Notch_True_DS4_ICATrue_BaselineTrue",
+    "eeg_layout": "biosemi128",
+    "DBG": false
+}

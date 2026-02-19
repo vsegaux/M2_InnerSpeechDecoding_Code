@@ -232,7 +232,6 @@ class PreProcessingHandler:
             detrend=0,
             decim=self.config.ds_rate,
             baseline=((None, 0) if self.config.baseline_bool else None),
-            reject={"eeg": 150e-6},
             verbose=self.config.DBG
         )
     
@@ -439,12 +438,48 @@ class PreProcessingHandler:
 
         return ica
 
-    def save_events_file(self, events, subject, session):
+    def save_events_file(self, events, kept_indices, subject, session):
+
+        events['original_idx'] = events.index
         # Standarize and save events
         events = add_condition_tag(events)
         events = add_block_tag(events, N_B=session)
         events = delete_trigger_column(events)
         events = standardize_labels(events)
+
+        if subject == 3 and session == 1:
+            if 'condition' in events.columns:
+                # ad-hoc modification
+                events.loc[80:119, 'condition'] = 2
+                if self.config.DBG: print("✓ AdHoc correction applied for S3_B1")
+            # Verified OK!
+            # code_0_count = (events['condition'] == 0).sum()
+            # code_1_count = (events['condition'] == 1).sum() 
+            # code_2_count = (events['condition'] == 2).sum()
+
+            # expected_0 = 40  # Pronounced trials
+            # expected_1 = 40  # Imagined trials  
+            # expected_2 = 120 # Visually guided trials (80 original + 40 corrected)
+
+            # if code_0_count == expected_0 and code_1_count == expected_1 and code_2_count == expected_2:
+            #     if self.config.DBG:
+            #         print("✓ AdHoc correction successful for Subject 3 Block 1")
+            #         print(f"  - condition 0 (Pronounced): {code_0_count} trials")
+            #         print(f"  - condition 1 (Imagined): {code_1_count} trials")
+            #         print(f"  - condition 2 (Visually guided): {code_2_count} trials")
+            # else:
+            #     error_msg = (
+            #         f"Correction validation failed. Expected: "
+            #         f"0={expected_0}, 1={expected_1}, 2={expected_2}. "
+            #         f"Got: 0={code_0_count}, 1={code_1_count}, 2={code_2_count}"
+            #     )
+            #     raise ValueError(error_msg)
+
+        # events = events.iloc[kept_indices].reset_index(drop=True)
+        events = events[events['original_idx'].isin(kept_indices)]
+        events = events.drop(columns=['original_idx']).reset_index(drop=True)
+
+        if self.config.DBG: print(f"Filtered events: {len(events)} remaining.")
 
         # Save events
         file_name = self.handle_folder_and_file_name(subject, session, "_events.dat")

@@ -58,7 +58,12 @@ class EEGDataLoader:
         if self.config.DBG: print(f"\nCropping from {self.config.t_start}s to {self.config.t_end}s for subj-{subject_id}")
         combined_epochs = self._crop(combined_epochs)
         
-        return self._get_condition_epochs(combined_epochs)
+        combined_epochs = self._get_condition_epochs(combined_epochs)
+        # Dropping bad epochs this late to prevent them from impacting events
+        # TODO: Add parameter? Especially since so many are dropped with the current threshold.
+        combined_epochs = combined_epochs.drop_bad(reject={"eeg": 150e-6}, verbose=self.config.DBG)
+
+        return combined_epochs
     
     def _average_n_trials(self, epochs: mne.Epochs, n_combine: int) -> mne.Epochs:
 

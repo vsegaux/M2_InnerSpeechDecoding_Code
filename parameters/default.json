@@ -6,6 +6,6 @@
     "low_cut": 0.1,
     "high_cut": 40,
     "notch_bool": true,
-    "baseline_bool": false,
+    "baseline_bool": true,
     "DBG": true
 }

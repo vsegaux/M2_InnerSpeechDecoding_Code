@@ -45,7 +45,9 @@ for N_S in tqdm(cfg.subjects, desc="Subjects"):
 
         eeg_epochs = pp_handler.get_eeg_epochs(raw_data)
 
-        pp_handler.save_events_file(events, N_S, N_B)
+        # Fetch kept events indices
+        kept_indices = eeg_epochs.selection
+        pp_handler.save_events_file(events, kept_indices, N_S, N_B)
         pp_handler.save_eeg(eeg_epochs, N_S, N_B)
 
         if 'raw_data' in locals(): raw_data._data = None 
@@ -53,5 +55,3 @@ for N_S in tqdm(cfg.subjects, desc="Subjects"):
         if 'eeg_epochs' in locals(): eeg_epochs._data = None 
         del eeg_epochs
         del ready_to_apply_ica
-
-pp_handler.adhoc_fixes() # Fixes subject 3 events
