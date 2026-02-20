@@ -15,5 +15,5 @@
     "res_folder_name_base": "PUDLR_logistic_PCA 0.95_hilbert_",
     "data_type": "LC0.1_HC40_Notch_True_DS4_ICATrue_BaselineTrue",
     "eeg_layout": "biosemi128",
-    "DBG": false
+    "DBG": true
 }

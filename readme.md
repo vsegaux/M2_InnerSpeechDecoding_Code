@@ -1,16 +1,17 @@
 # TODO
 
-- Remove EXG channels from bad_channels that where automatically computed.
-- Compute ICA on manually checked data
-    - Fit on raw data, filtered 1Hz and Notch (50Hz)
-    - Fetch annotations and bad channels from manual checked
-- Compute ICA on automatically checked data:
-    - Fit on raw data, filtered 1Hz and Notch (50Hz)
-    - Fetch annotations from manual checked
-    - Fetch bad channels from auto check
-- Apply ICA on raw filtered data [0.1, 40]Hz
-- Interpolate bad channels from that data (in both situations from above)
-- Epochs creation and rejection of reject={“eeg": 150e-6}
+- Check with Christelle for ICA flat components
+- Fetch channel contributions
+- Try time generalization
+- Deepdive into Xie et al.
+
+# PreProcessing pipeline
+1. Inspection visuelle avec premier filtrage entre 0.1 et 40 Hz, on marque les “bad channels” et “bad segments”.
+2. Common average referencing (this excludes bad channels by default).
+3. ICA with 1 Hz HP filter (again excluding bad channels), remove artefacts (detected by correlation with EXG channels) 
+4. Apply ICA solution to “raw” (0.1-40 Hz) signal.
+5. Interpolate bad channels (see https://mne.tools/stable/generated/mne.io.Raw.html#mne.io.Raw.interpolate_bads).
+6. Epochs creation, rejecting epochs that we annotated in 1. and further excludes epochs with activity larger than  reject={“eeg": 150e-6}
 
 # Data
 

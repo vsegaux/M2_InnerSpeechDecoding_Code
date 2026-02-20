@@ -103,7 +103,7 @@ class PreProcessingConfiguration:
 
     data_dir: Path = Path("./ds003626")
     save_dir: Path = data_dir / "derivatives"
-    ica_dir: Path = Path("./ds003626/derivatives/LC0.1_HC40_Notch_False_DS2_ICATrue")
+    ica_dir: Path = Path("./ds003626/derivatives/ICA")
     folder_name_base: str = ""
 
     filter_bool: bool = False
