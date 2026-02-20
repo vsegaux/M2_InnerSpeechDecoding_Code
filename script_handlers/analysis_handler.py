@@ -93,3 +93,8 @@ class AnalysisHandler:
         res_df.to_csv(f"{self.config.results_path}/subj{subject_id}_results.csv", index=False)
 
         return res_df
+    
+    def read_results(self, subject_id):
+        if self.config.DBG: print(f"\nReading results from: {self.config.results_path}/subj{subject_id}_results.csv")
+        res_df = pd.read_csv(f"{self.config.results_path}/subj{subject_id}_results.csv")
+        return res_df

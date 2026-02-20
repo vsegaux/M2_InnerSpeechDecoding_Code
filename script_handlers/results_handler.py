@@ -6,6 +6,7 @@ import seaborn as sns
 from pathlib import Path
 import numpy as np
 from lib.utils import ensure_dir
+import datetime
 
 class ResultsHandler:
     def __init__(self, config: Configuration):
@@ -54,7 +55,8 @@ class ResultsHandler:
         save_dir = Path(self.config.results_path) / "figures"
         ensure_dir(save_dir)
         
-        filename = f"decoding_acc_over_time.png"
+        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        filename = f"decoding_acc_over_time_{timestamp}.png"
         path = save_dir / filename
         
         if self.config.DBG: print(f"\nSaving figure to: {path}")
