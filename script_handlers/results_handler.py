@@ -73,8 +73,8 @@ class ResultsHandler:
     
     def compute_metrics(self, results_df, run_idx):
         # results_df columns: # [time|score|subject|condition]
-        # Computing metrics only after stimulus presentation
-        action_phase_df = results_df[results_df["time"] >= self.config.stim_onset]
+        # Computing metrics only during production phase
+        action_phase_df = results_df[results_df["time"] >= self.config.stim_offset]
         baseline_df = results_df[results_df["time"] < self.config.stim_onset]
 
         # mean accros all subjects for each time point
