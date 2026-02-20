@@ -58,7 +58,7 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Grid Search")):
 
 summary_df = pd.DataFrame(grid_results_summary)
 print("\n--- GRID SEARCH SUMMARY ---")
-print(summary_df.sort_values(by="AUC_above", ascending=False))
+print(summary_df.sort_values(by="AUC_above", ascending=False, inplace=True))
 
 
 import datetime

@@ -100,6 +100,7 @@ class ResultsHandler:
         return {
         # configuration
         "run": run_idx,
+        "condition": self.config.test_condition,
         "data_type": self.config.data_type,
         "classifier": self.config.classifier_type,
         "pca": self.config.pca_components,
