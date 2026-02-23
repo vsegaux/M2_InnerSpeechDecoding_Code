@@ -1,6 +1,6 @@
 from script_handlers.config_handler import Configuration
 import pandas as pd
-from mne.decoding import SlidingEstimator, cross_val_multiscore
+from mne.decoding import SlidingEstimator, cross_val_multiscore, LinearModel
 from sklearn.preprocessing import StandardScaler
 from sklearn.linear_model import LogisticRegression
 from sklearn.multiclass import OneVsRestClassifier
@@ -9,8 +9,6 @@ from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 from sklearn.decomposition import PCA
 from sklearn.pipeline import make_pipeline
 import numpy as np
-
-from lib.utils import ensure_dir
 
 class AnalysisHandler:
     def __init__(self, config: Configuration):
@@ -28,16 +26,16 @@ class AnalysisHandler:
         
         if self.config.classifier_type.lower() == "logistic":
             if multi_class:
-                steps.append(OneVsRestClassifier(LogisticRegression(solver="liblinear")))
+                steps.append(LinearModel(OneVsRestClassifier(LogisticRegression(solver="liblinear"))))
             else:
-                steps.append(LogisticRegression(solver="liblinear"))
+                steps.append(LinearModel(LogisticRegression(solver="liblinear")))
 
         elif self.config.classifier_type.lower() == "svm":
             shape = "ovr" if multi_class else "ovo"
-            steps.append(SVC(kernel='linear', decision_function_shape=shape))
+            steps.append(LinearModel(SVC(kernel='linear', decision_function_shape=shape)))
 
         elif self.config.classifier_type.lower() == "lda":
-            steps.append(LinearDiscriminantAnalysis(solver="svd"))
+            steps.append(LinearModel(LinearDiscriminantAnalysis(solver="svd")))
 
         else:
             raise ValueError(f"Unsupported classifier: {self.config.classifier_type}")
@@ -81,6 +79,39 @@ class AnalysisHandler:
         )
         
         return scores.mean(axis=0)
+    
+    def fit_decoding_model(self, epochs):
+
+        multi_class = False if self.config.class_per_condition[self.config.test_condition] == 2 else True
+
+        if self.config.hilbert == True:
+            if self.config.DBG: print(f"\nApplying Hilbert transform")
+            epochs = epochs.apply_hilbert(picks=None,
+                                          n_jobs=-1,
+                                          n_fft=None,
+                                          verbose=False)
+            X_complex = epochs.get_data()
+            real_part = np.real(X_complex)
+            imag_part = np.imag(X_complex)
+
+            X = np.concatenate([real_part, imag_part], axis=1)
+        else:
+            X = epochs.get_data()
+
+        y = epochs.events[:, -1]
+        
+        if self.config.DBG: print(f"\nStarting time decoding with classifier: {self.config.classifier_type.upper()}")
+        
+        time_decod = SlidingEstimator(
+            self.pipeline, 
+            n_jobs=1, 
+            scoring= "accuracy" if multi_class else "roc_auc", 
+            verbose=self.config.DBG
+        )
+
+        time_decod.fit(X, y)
+
+        return time_decod
 
     def format_results(self, scores, times, subject_id):
         res_df = pd.DataFrame({
