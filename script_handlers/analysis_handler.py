@@ -9,6 +9,7 @@ from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 from sklearn.decomposition import PCA
 from sklearn.pipeline import make_pipeline
 import numpy as np
+import mne
 
 class AnalysisHandler:
     def __init__(self, config: Configuration):
@@ -129,3 +130,40 @@ class AnalysisHandler:
         if self.config.DBG: print(f"\nReading results from: {self.config.results_path}/subj{subject_id}_results.csv")
         res_df = pd.read_csv(f"{self.config.results_path}/subj{subject_id}_results.csv")
         return res_df
+    
+    def get_adjacent_sensors_scores(self, epochs, subject):
+
+        # TODO: cache this?
+        adjacency, ch_names = mne.channels.find_ch_adjacency(info=epochs.info, ch_type="eeg")
+        sensors_scores = np.zeros((len(epochs.times), len(ch_names)))
+
+        # looping over channels and their neighbors for searchlight
+        for ch_idx, ch in enumerate(ch_names):
+            
+            ch_neighbors = np.where(adjacency[ch_idx, :].toarray().ravel())[0]
+
+            if self.config.DBG: print("Current channel:", ch_names[ch_idx])
+            if self.config.DBG: print("Neighbors:", np.array(ch_names)[ch_neighbors])
+            if self.config.DBG: print("Now decoding using adjacent sensors!\n")
+
+            this_channel_scores = self.run_decoding(epochs.copy().pick(np.array(ch_names)[ch_neighbors]))
+
+            # storing the decoding scores (average across CV folds handled in 'run_decoding()' function) for the current channel
+            sensors_scores[:, ch_idx] = this_channel_scores
+
+        np.save(
+            file=f"{self.config.results_path}/S{subject}_sensors_contribution_{self.config.test_condition}.npy",
+            arr=sensors_scores
+        )
+
+        return sensors_scores
+
+        # visualising the adjacency matrix -> Sanity check OK
+        # mne.viz.plot_ch_adjacency(epochs.info, adjacency, ch_names)
+        # plt.savefig(
+        #     fname="eeg_sensors_adjacency.png",
+        #     dpi=200, facecolor="white", transparent=False
+        # )
+    
+    def load_adjacent_sensors_scores(self, subject):
+        return np.load(f"{self.config.results_path}/S{subject}_sensors_contribution_{self.config.test_condition}.npy")

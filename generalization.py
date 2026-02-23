@@ -34,8 +34,12 @@ all_subj_data = []
 
 for subject in cfg.subjects:
     epochs = data_loader.load_subject_epochs(subject)
-    fitted_time_decod = analysis_class.fit_decoding_model(epochs)
-    sensor_contrib_fig = results_class.get_sensor_contrib(fitted_time_decod, epochs, subject)
+    # sensors_contrib_scores = analysis_class.get_adjacent_sensors_scores(epochs, subject)
+
+    sensors_contrib_scores = analysis_class.load_adjacent_sensors_scores(subject)
+    # fitted_time_decod = analysis_class.fit_decoding_model(epochs)
+    # sensor_contrib_fig = results_class.get_sensor_contrib(fitted_time_decod, epochs, subject)
+    sensor_contrib_fig = results_class.save_sensor_contrib_fig(sensors_contrib_scores, epochs, subject)
     
 
 

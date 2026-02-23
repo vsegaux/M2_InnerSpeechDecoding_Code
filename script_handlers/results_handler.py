@@ -2,6 +2,7 @@ from script_handlers.config_handler import Configuration
 import matplotlib
 # matplotlib.use("Agg") # To prevent the .close() from crashing when not in main thread
 import matplotlib.pyplot as plt
+from matplotlib.colors import TwoSlopeNorm, Normalize, BoundaryNorm
 import seaborn as sns
 from pathlib import Path
 import numpy as np
@@ -159,3 +160,58 @@ class ResultsHandler:
         
         if self.config.DBG: print(f"\nSaving figure to: {path}")
         fig.savefig(path, dpi=200)
+
+
+    def save_sensor_contrib_fig(self, scores, epochs, subject):
+        evoked_scores = mne.EvokedArray(
+            np.transpose(scores),
+            epochs.info,
+            tmin=epochs.times[0]
+        )
+
+        # defining the colorbar with clipping below chance_threshold
+        chance_threshold = 1.0 / self.config.class_per_condition[self.config.test_condition]
+        print(f"Min: {np.min(scores)}, Max: {np.max(scores)}")
+        vmin, vcenter, vmax = chance_threshold, (np.max(scores)+ chance_threshold)/2.0, np.max(scores)+0.01
+        norm = Normalize(vmin=vmin, vmax=vmax, clip=True)
+        # norm = TwoSlopeNorm(vmin=vmin, vcenter=vcenter, vmax=vmax)
+        # boundaries = list(np.linspace(chance_threshold, vmax, 50))
+        # print(boundaries)
+        # norm = BoundaryNorm(boundaries, ncolors=plt.get_cmap("PuBu").N, clip=True)
+
+        fig = evoked_scores.plot_topomap(
+            times=np.arange(0.5, 2.0, 0.100),
+            ch_type="eeg",
+            ncols=8,
+            nrows="auto",
+            #image_interp="nearest",
+            #contours=0,
+            scalings=dict(eeg=1),
+            #cmap="RdBu_r",
+            #cnorm = TwoSlopeNorm(
+            #    vmin=np.min(scores),
+            #    vcenter=0.5,
+            #    vmax=np.max(scores)
+            #),
+            colorbar=True,
+            show=False,
+            cmap="PuBu",
+            vlim=(0.5, np.max(scores)),
+            units="AUC",
+            cnorm=norm,
+            size=2,
+            res=128
+        )
+
+        # manually adjusting colorbar limits to remove gaps
+        cbar = fig.get_axes()[-1]
+        cbar.set_ylim(chance_threshold, vmax)
+        cbar.set_yticks(np.linspace(chance_threshold, 0.75, 7))
+        cbar.set_yticklabels([f"{tick:.2f}" for tick in np.linspace(chance_threshold, 0.75, 7)])
+
+        # saving the plot
+        ensure_dir(f"{self.config.results_path}/figures/")
+        fig.savefig(
+            fname=f"{self.config.results_path}/figures/S{subject}_sensors_contribution_to_decoding_norm.png",
+            dpi=200, facecolor="white", transparent=False
+        )
