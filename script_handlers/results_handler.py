@@ -1,12 +1,15 @@
 from script_handlers.config_handler import Configuration
 import matplotlib
-matplotlib.use("Agg") # To prevent the .close() from crashing when not in main thread
+# matplotlib.use("Agg") # To prevent the .close() from crashing when not in main thread
 import matplotlib.pyplot as plt
 import seaborn as sns
 from pathlib import Path
 import numpy as np
 from lib.utils import ensure_dir
 import datetime
+import mne
+from mne.decoding import get_coef
+from mne.minimum_norm import apply_inverse_epochs, read_inverse_operator
 
 class ResultsHandler:
     def __init__(self, config: Configuration):
@@ -119,3 +122,40 @@ class ResultsHandler:
         "AUC_SNR_aucAbove_on_aucBelow": auc_snr,
         "AUC_SNR_aucAbove_on_BaselineAucAbove": auc_snr_2,
     }
+
+    def get_sensor_contrib(self, fitted_time_decoder, epochs, subject):
+        # https://mne.tools/stable/auto_tutorials/machine-learning/50_decoding.html
+        multi_class = False if self.config.class_per_condition[self.config.test_condition] == 2 else True
+
+        # may have 128*2 rows because of Hilbert transform (real:imaginary)
+        patterns = get_coef(fitted_time_decoder, "patterns_", inverse_transform=True)
+
+        if patterns.shape[0] > 128:
+            if self.config.DBG: print("Recovering envelop from real+imaginary data")
+            real_part = patterns[:128, :, :]
+            imag_part = patterns[128:, :, :]
+            patterns = np.sqrt(real_part**2 + imag_part**2) # still in sensor space
+
+        if multi_class: patterns = np.mean(patterns, axis=1)
+
+        evoked_time_gen = mne.EvokedArray(patterns, epochs.info, tmin=epochs.times[0])
+        joint_kwargs = dict(ts_args=dict(time_unit="s"), topomap_args=dict(nrows=2, time_unit="s"))
+
+        # plotting the patterns
+        evoked_figure = evoked_time_gen.plot_joint(
+            times=np.arange(0.5, 2.00, 0.250), title="patterns", **joint_kwargs
+        )
+        self._save_sensor_contrib(evoked_figure, subject)
+
+        input()
+        return evoked_figure
+    
+    def _save_sensor_contrib(self, fig, subject):
+        save_dir = Path(self.config.results_path) / "figures"
+        ensure_dir(save_dir)
+        
+        filename = f"S{subject}_sensor_contrib.png"
+        path = save_dir / filename
+        
+        if self.config.DBG: print(f"\nSaving figure to: {path}")
+        fig.savefig(path, dpi=200)
