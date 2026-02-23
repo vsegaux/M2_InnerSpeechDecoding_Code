@@ -1,6 +1,7 @@
 from script_handlers.config_handler import Configuration
 import pandas as pd
-from mne.decoding import SlidingEstimator, cross_val_multiscore, LinearModel
+from mne.decoding import SlidingEstimator, GeneralizingEstimator, cross_val_multiscore, LinearModel
+from sklearn.model_selection import LeaveOneGroupOut
 from sklearn.preprocessing import StandardScaler
 from sklearn.linear_model import LogisticRegression
 from sklearn.multiclass import OneVsRestClassifier
@@ -109,7 +110,7 @@ class AnalysisHandler:
             scoring= "accuracy" if multi_class else "roc_auc", 
             verbose=self.config.DBG
         )
-
+        # fit() return the slidingestimator with weights, cross_val_multiscore doesn't save them and just returns scores.
         time_decod.fit(X, y)
 
         return time_decod
@@ -152,7 +153,7 @@ class AnalysisHandler:
             sensors_scores[:, ch_idx] = this_channel_scores
 
         np.save(
-            file=f"{self.config.results_path}/S{subject}_sensors_contribution_{self.config.test_condition}.npy",
+            file=f"{self.config.results_path}/S{subject}_sensors_contribution.npy",
             arr=sensors_scores
         )
 
@@ -166,4 +167,90 @@ class AnalysisHandler:
         # )
     
     def load_adjacent_sensors_scores(self, subject):
-        return np.load(f"{self.config.results_path}/S{subject}_sensors_contribution_{self.config.test_condition}.npy")
+        return np.load(f"{self.config.results_path}/S{subject}_sensors_contribution.npy")
+    
+    def run_temporal_generalization(self, epochs, subject):
+
+        multi_class = False if self.config.class_per_condition[self.config.test_condition] == 2 else True
+
+        if self.config.hilbert == True:
+            if self.config.DBG: print(f"\nApplying Hilbert transform")
+            epochs = epochs.apply_hilbert(picks=None,
+                                          n_jobs=-1,
+                                          n_fft=None,
+                                          verbose=False)
+            X_complex = epochs.get_data()
+            real_part = np.real(X_complex)
+            imag_part = np.imag(X_complex)
+
+            X = np.concatenate([real_part, imag_part], axis=1)
+        else:
+            X = epochs.get_data()
+
+        y = epochs.events[:, -1]
+        
+        if self.config.DBG: print(f"\nStarting time generalization with classifier: {self.config.classifier_type.upper()}")
+        
+        time_gen = GeneralizingEstimator(
+            self.pipeline, 
+            n_jobs=2, 
+            scoring= "accuracy" if multi_class else "roc_auc", 
+            verbose=self.config.DBG
+        )
+
+        time_gen_scores = cross_val_multiscore(time_gen, X, y, cv=self.config.cv_folds, n_jobs=6, verbose=self.config.DBG)
+
+        mean_time_gen_scores = time_gen_scores.mean(axis=0)
+
+        np.save(
+            file=f"{self.config.results_path}/S{subject}_generalization_scores.npy",
+            arr=mean_time_gen_scores
+        )
+
+        return mean_time_gen_scores
+    
+    def load_generalization_scores(self, subject):
+        return np.load(f"{self.config.results_path}/S{subject}_generalization_scores.npy")
+
+    def run_GROUP_temporal_generalization(self, all_epochs_list):
+        multi_class = False if self.config.class_per_condition[self.config.test_condition] == 2 else True
+        
+        X_list = []
+        y_list = []
+        groups_list = []
+
+        for i, epochs in enumerate(all_epochs_list):
+            if self.config.hilbert:
+                if self.config.DBG: print(f"Applying Hilbert to Subject {i}")
+                curr_epochs = epochs.copy().apply_hilbert(n_jobs=-1, verbose=False)
+                X_complex = curr_epochs.get_data()
+                X_subj = np.concatenate([np.real(X_complex), np.imag(X_complex)], axis=1)
+            else:
+                X_subj = epochs.get_data()
+
+            X_list.append(X_subj)
+            y_list.append(epochs.events[:, -1])
+            
+            groups_list.append(np.full(len(epochs.events), i))
+
+        X = np.concatenate(X_list, axis=0)
+        y = np.concatenate(y_list, axis=0)
+        groups = np.concatenate(groups_list, axis=0)
+
+        time_gen = GeneralizingEstimator(
+            self.pipeline, 
+            n_jobs=2,
+            scoring="accuracy" if multi_class else "roc_auc", 
+            verbose=self.config.DBG
+        )
+
+        time_gen_scores = cross_val_multiscore(time_gen, X, y, cv=LeaveOneGroupOut(), groups=groups, n_jobs=6, verbose=self.config.DBG)
+
+        mean_time_gen_scores = time_gen_scores.mean(axis=0)
+
+        np.save(
+            file=f"{self.config.results_path}/GROUP_generalization_scores.npy",
+            arr=mean_time_gen_scores
+        )
+
+        return mean_time_gen_scores

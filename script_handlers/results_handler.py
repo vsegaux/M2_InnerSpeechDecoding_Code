@@ -10,7 +10,7 @@ from lib.utils import ensure_dir
 import datetime
 import mne
 from mne.decoding import get_coef
-from mne.minimum_norm import apply_inverse_epochs, read_inverse_operator
+from scipy.ndimage import gaussian_filter
 
 class ResultsHandler:
     def __init__(self, config: Configuration):
@@ -148,7 +148,6 @@ class ResultsHandler:
         )
         self._save_sensor_contrib(evoked_figure, subject)
 
-        input()
         return evoked_figure
     
     def _save_sensor_contrib(self, fig, subject):
@@ -213,5 +212,79 @@ class ResultsHandler:
         ensure_dir(f"{self.config.results_path}/figures/")
         fig.savefig(
             fname=f"{self.config.results_path}/figures/S{subject}_sensors_contribution_to_decoding_norm.png",
+            dpi=200, facecolor="white", transparent=False
+        )
+
+    def plot_TGM(self, subject, time_gen_avg_scores, epochs: mne.Epochs = None, group_str=None):
+
+        stim_onset = self.config.stim_onset
+        stim_offset = self.config.stim_offset
+        chance_level = 1.0 / self.config.class_per_condition[self.config.test_condition]
+
+        smoothing_factor = 2
+        # Arbitrary setting for now
+        acc_threshold = chance_level + 0.2
+
+        if smoothing_factor is not None:
+
+            # applying uniform filter for smoothing
+            # time_gen_avg_scores = uniform_filter(time_gen_avg_scores, size=smoothing_factor)
+            
+            # applying Gaussian filter for smoothing
+            time_gen_avg_scores = gaussian_filter(time_gen_avg_scores, sigma=smoothing_factor)
+            
+            
+        # plotting the full (temporal generalisation) matrix
+        fig, ax = plt.subplots(1, figsize=[12, 9])
+
+        acc_min, acc_max = np.min(time_gen_avg_scores), np.max(time_gen_avg_scores)
+        if self.config.DBG: print("Scores min and max:", acc_min, acc_max)
+        max_range = max(np.abs(acc_min - chance_level), np.abs(acc_max - chance_level))
+        
+        clim = (chance_level - max_range, chance_level + max_range)
+
+        x_ticks_extent = epochs.times[[0, -1, 0, -1]]
+
+        # showing the matrix
+        im = ax.imshow(
+            time_gen_avg_scores,
+            interpolation="lanczos",
+            origin="lower",
+            extent=x_ticks_extent,
+            #cmap="RdBu_r",
+            #vmin=np.min(clim),
+            #vmax=np.max(clim)
+            cmap="PuBu",
+            vmin=chance_level,
+            vmax=np.max(time_gen_avg_scores)
+            )
+        
+
+        ax.set_xlabel("Testing time (s)")
+        ax.set_ylabel("Training time (s)")
+
+        ax.set_title("Temporal Generalization Matrix", fontweight="bold")
+        ax.axhline(stim_onset, color="k")
+        ax.axvline(stim_onset, color="k")
+        ax.axhline(stim_offset, color="k")
+        ax.axvline(stim_offset, color="k")
+
+        # Showing diagonal
+        ax.axline((stim_offset, stim_offset), slope=1, color="k")
+
+        cbar = plt.colorbar(im, ax=ax)
+        cbar.set_label("Decoding accuracy (AUC)")
+
+
+        if acc_threshold is not None:
+            significant_mask = time_gen_avg_scores > acc_threshold
+            ax.contour(epochs.times, epochs.times, significant_mask)
+        
+        # polishing the layout
+        plt.tight_layout()
+
+        ensure_dir(f"{self.config.results_path}/figures/")
+        fig.savefig(
+            fname=f"{self.config.results_path}/figures/{group_str if group_str is not None else f"S{subject}"}_generalization_matrix.png",
             dpi=200, facecolor="white", transparent=False
         )
