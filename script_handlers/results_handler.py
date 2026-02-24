@@ -179,7 +179,7 @@ class ResultsHandler:
         )
         self._save_sensor_contrib_MNE(avg_patterns, avg_fig, "AVERAGE")
 
-    def stats(X):
+    def stats(self, X):
         # https://github.com/kingjr/decod_unseen_maintenance/blob/master/notebook/method_statistics.ipynb
         # """Statistical test applied across subjects"""
         # check input
@@ -196,6 +196,50 @@ class ResultsHandler:
             p_values_[cluster.T] = pval
 
         return np.squeeze(p_values_).T
+    
+    def average_generalization(self, generalization_scores_list, epoch_times):
+
+        chance = 1.0 / self.config.class_per_condition[self.config.test_condition]
+        p_values = self.stats(np.array(generalization_scores_list) - chance)
+
+        x_ticks_extent = epoch_times[[0, -1, 0, -1]]
+
+        # Plot mean effect size, and cluster corrected significant time points
+        fig, (ax_score, ax_pval) = plt.subplots(1, 2, figsize=[13, 4])
+        # im = ax_score.matshow(np.mean(generalization_scores_list, axis=0))
+        im = ax_score.imshow(
+            np.mean(generalization_scores_list, axis=0), 
+            # interpolation="lanczos", 
+            origin="lower", 
+            extent=x_ticks_extent,
+            aspect='auto'
+        )
+        ax_score.set_xlabel('Test time')
+        ax_score.set_ylabel('Train time')
+        ax_score.set_title('AUC')
+        # ax_score.set_xticks([])
+        plt.colorbar(im, ax=ax_score)
+
+        # im = ax_pval.matshow(p_values < .05)
+        im = ax_pval.imshow(
+            p_values < .05, 
+            # interpolation="lanczos", 
+            origin="lower", 
+            extent=x_ticks_extent,
+            aspect='auto'
+        )
+        ax_pval.set_xlabel('Test time')
+        ax_pval.set_ylabel('Train time')
+        ax_pval.set_xticks([])
+        ax_pval.set_title('p_values < .05')
+        plt.colorbar(im, ax=ax_pval)
+        # plt.show()
+        # save figures
+        ensure_dir(f"{self.config.results_path}/figures/")
+        fig.savefig(
+            fname=f"{self.config.results_path}/figures/GROUP_AVERAGE_generalization_matrix_with_p_value.png",
+            dpi=200, facecolor="white", transparent=False
+        )
 
     def save_sensor_contrib_fig(self, scores, epochs, subject):
         evoked_scores = mne.EvokedArray(
