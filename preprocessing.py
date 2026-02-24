@@ -45,10 +45,13 @@ for N_S in tqdm(cfg.subjects, desc="Subjects"):
 
         eeg_epochs = pp_handler.get_eeg_epochs(raw_data)
 
+        exg_epochs = pp_handler.get_exg_epochs(raw_data)
+
         # Fetch kept events indices
         kept_indices = eeg_epochs.selection
         pp_handler.save_events_file(events, kept_indices, N_S, N_B)
         pp_handler.save_eeg(eeg_epochs, N_S, N_B)
+        pp_handler.save_exg(exg_epochs, N_S, N_B)
 
         if 'raw_data' in locals(): raw_data._data = None 
         del raw_data

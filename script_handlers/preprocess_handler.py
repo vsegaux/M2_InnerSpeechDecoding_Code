@@ -496,6 +496,11 @@ class PreProcessingHandler:
         if self.config.DBG: print(f"Saing eeg epochs at {file_name}")
         eeg_epochs.save(file_name, fmt="double", split_size="2GB", overwrite=True)
 
+    def save_exg(self, exg_epochs, subject, session):
+        file_name = self.handle_folder_and_file_name(subject, session, "_exg-epo.fif")
+        if self.config.DBG: print(f"Saing exg epochs at {file_name}")
+        exg_epochs.save(file_name, fmt="double", split_size="2GB", overwrite=True)
+
     def adhoc_fixes(self):
         if 3 in self.config.subjects: adhoc_subject_3(root_dir=self.config.save_dir)
 
