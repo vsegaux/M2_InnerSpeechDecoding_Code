@@ -11,6 +11,7 @@ import datetime
 import mne
 from mne.decoding import get_coef
 from scipy.ndimage import gaussian_filter
+from mne.stats import spatio_temporal_cluster_1samp_test
 
 class ResultsHandler:
     def __init__(self, config: Configuration):
@@ -146,11 +147,11 @@ class ResultsHandler:
         evoked_figure = evoked_time_gen.plot_joint(
             times=np.arange(0.5, 2.00, 0.200), title="patterns", show=False, **joint_kwargs
         )
-        self._save_sensor_contrib(evoked_figure, subject)
+        self._save_sensor_contrib_MNE(patterns,evoked_figure, subject)
 
-        return evoked_figure
+        return evoked_figure, patterns
     
-    def _save_sensor_contrib(self, fig, subject):
+    def _save_sensor_contrib_MNE(self,patterns, fig, subject):
         save_dir = Path(self.config.results_path) / "figures"
         ensure_dir(save_dir)
         
@@ -160,6 +161,41 @@ class ResultsHandler:
         if self.config.DBG: print(f"\nSaving figure to: {path}")
         fig.savefig(path, dpi=200)
 
+        patterns_filename = f"S{subject}_sensor_contrib_MNE_patterns.npy"
+        path = Path(self.config.results_path) / patterns_filename
+        np.save(path, patterns)
+
+    def average_sensor_contrib(self, patterns_list, epochs_info, epoch_start_time):
+        # patterns_list is a list of arrays with shape (n_sensors, n_times) for each subject
+        # we want to average across subjects to get a single array of shape (n_sensors, n_times)
+        stacked_patterns = np.stack(patterns_list, axis=0) # shape: (n_subjects, n_sensors, n_times)
+        avg_patterns = np.mean(stacked_patterns, axis=0) # shape: (n_sensors, n_times)
+
+        # and then we can plot the average patterns
+        evoked_avg = mne.EvokedArray(avg_patterns, epochs_info, tmin=epoch_start_time)
+        joint_kwargs = dict(ts_args=dict(time_unit="s"), topomap_args=dict(nrows=2, time_unit="s"))
+        avg_fig = evoked_avg.plot_joint(
+            times=np.arange(0.5, 2.00, 0.200), title="Average patterns", show=False, **joint_kwargs
+        )
+        self._save_sensor_contrib_MNE(avg_patterns, avg_fig, "AVERAGE")
+
+    def stats(X):
+        # https://github.com/kingjr/decod_unseen_maintenance/blob/master/notebook/method_statistics.ipynb
+        # """Statistical test applied across subjects"""
+        # check input
+        X = np.array(X)
+        X = X[:, :, None] if X.ndim == 2 else X
+        
+        # stats function report p_value for each cluster
+        T_obs_, clusters, p_values, _ = spatio_temporal_cluster_1samp_test(
+            X, out_type='mask', n_permutations=2**12, n_jobs=-1, verbose=False)
+        
+        # format p_values to get same dimensionality as X
+        p_values_ = np.ones_like(X[0]).T
+        for cluster, pval in zip(clusters, p_values):
+            p_values_[cluster.T] = pval
+
+        return np.squeeze(p_values_).T
 
     def save_sensor_contrib_fig(self, scores, epochs, subject):
         evoked_scores = mne.EvokedArray(

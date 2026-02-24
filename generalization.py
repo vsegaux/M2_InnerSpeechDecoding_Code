@@ -31,9 +31,15 @@ analysis_class = AnalysisHandler(cfg)
 results_class = ResultsHandler(cfg)
 
 # all_epochs = []
+all_patterns = []
+epochs_info = None
+epoch_start_time = None
 
 for subject in tqdm(cfg.subjects, desc=f"Subject loop", leave=False):
-    epochs = data_loader.load_subject_epochs(subject)
+    epochs = data_loader.load_subject_epochs(subject, type="EEG")
+    if epochs_info is None:
+        epochs_info = epochs.info
+        epoch_start_time = epochs.times[0]
     # all_epochs.append(epochs)
 
     # cosmomvpa-style
@@ -43,7 +49,8 @@ for subject in tqdm(cfg.subjects, desc=f"Subject loop", leave=False):
 
     # MNE-Style
     fitted_time_decod = analysis_class.fit_decoding_model(epochs)
-    sensor_contrib_fig = results_class.get_sensor_contrib(fitted_time_decod, epochs, subject)
+    sensor_contrib_fig, patterns = results_class.get_sensor_contrib(fitted_time_decod, epochs, subject)
+    all_patterns.append(patterns)
     
     # Generalization Matrix
     # generalization_scores = analysis_class.run_temporal_generalization(epochs, subject)
@@ -51,7 +58,7 @@ for subject in tqdm(cfg.subjects, desc=f"Subject loop", leave=False):
 
     # results_class.plot_TGM(subject, generalization_scores, epochs)
 
-
+results_class.average_sensor_contrib(all_patterns, epochs_info, epoch_start_time)
 
 # group_scores = analysis_class.run_GROUP_temporal_generalization(all_epochs)
 # results_class.plot_TGM(subject, group_scores, epochs, "GROUP")
