@@ -6,6 +6,7 @@
 - Deepdive into Xie et al.
 
 # PreProcessing pipeline
+## Step description
 1. Inspection visuelle avec premier filtrage entre 0.1 et 40 Hz, on marque les “bad channels” et “bad segments”.
 2. Common average referencing (this excludes bad channels by default).
 3. ICA with 1 Hz HP filter (again excluding bad channels), remove artefacts (detected by correlation with EXG channels) 
@@ -13,14 +14,27 @@
 5. Interpolate bad channels (see https://mne.tools/stable/generated/mne.io.Raw.html#mne.io.Raw.interpolate_bads).
 6. Epochs creation, rejecting epochs that we annotated in 1. and further excludes epochs with activity larger than  reject={“eeg": 150e-6}
 
-# Data
+ ## Steps as implemented
+1. data_inspection.py: Manually or automatically inspect the data. Manually inspecting it allows to reject bad channels and annotate bad periods. Automatical inspection only tags bad channels.    
+    - Filtering is based on given configuration file, recommendations are [0.1, 40]Hz    
+2. ica.py or ica_multiprocess.py:    
+    - Fetches both previously inspected ('annotated') data and the raw data.    
+    - Raw data is annotated using the inspected data.    
+    - Reference is set on raw data using reference channels (EXG1 and EXG2).    
+    - Raw data is filtered High-Pass at 1Hz.    
+    - Raw data is filtered using a Notch filter with cutting frequencies [50, 100, 150, 200, 250].    
+    - ICA is fitted on filtered raw data (excluding EXG channels).    
+    - Components to exclude are computed using correlation with EXG channels (3 to 8).    
+    - The final ICA solution is saved on disk for later use.    
+3. preprocessing.py: Loads raw data and applies the fitted ICA and configured filtering to create and save epochs.
+    - Fetches both previously inspected ('annotated') data and the raw data.  
+    - Raw data is annotated using the inspected data.    
+    - Raw data is filtered using configured filtering, recommended [0.1, 40]Hz.    
+    - ICA solution is applied on filtered raw data.    
+    - Bad channels are interpolated from the resulting data.    
+    - MNE-Epochs are created and saved on disk for both EEG and EXG channels.    
+        - Rejection from signal higher than threshold (150e-6 for now) is NOT made here to prevent event indexing issues. This rejection is currently implemented when loading the data.    
 
-Database is to be downloaded and place at the root of this repo, inside a 'data' folder (https://sdrive.cnrs.fr/s/sLcaYwy7wYpWgok).
-
-The inner speech dataset git is to be clone directly inside this git repo:
-```bash
-git clone https://github.com/N-Nieto/Inner_Speech_Dataset.git
-```
 
 # Scripts
 
@@ -30,58 +44,12 @@ Whenever a new parameter is added in the Grid search configuration:
 - Update the results_handler.py to include the new parameter in the results dictionary that is saved for each run.
 
 ## grid_search.py
-Runs analysis on EEG data based on a .json configuration file.  Configuration file path is given as an argument when running the script:
+Tries to find the best classifier and hyperparameters for time decoding of the preprocessed EEG data.
+Runs analysis on EEG data based on a .json configuration file. Configuration file path is given as an argument when running the script:
 
 ```bash 
-python grid_search.py parameters/GS_my_data.json 
+python grid_search.py parameters/GS_ICA.json 
 ```
-
-Results are saved in a subfolder named after the configuration file (e.g. results/GS_my_data). An example of such results folder structure is given below:
-│   GS.csv # metrics for each grid-search parameter combination, averaged  across subjects    
-├───PUDLR_lda__hilbert    
-│   │   config.json    
-│   │   subj10_results.csv    
-│   │   subj1_results.csv    
-│   │   subj2_results.csv    
-│   │   subj3_results.csv    
-│   │   subj4_results.csv    
-│   │   subj5_results.csv    
-│   │   subj6_results.csv    
-│   │   subj7_results.csv    
-│   │   subj8_results.csv    
-│   │   subj9_results.csv    
-│   └───figures    
-│           decoding_acc_over_time.png    
-├───PUDLR_logistic__hilbert    
-│   │   config.json        
-│   │   subj10_results.csv    
-│   │   subj1_results.csv    
-│   │   subj2_results.csv    
-│   │   subj3_results.csv    
-│   │   subj4_results.csv    
-│   │   subj5_results.csv    
-│   │   subj6_results.csv    
-│   │   subj7_results.csv    
-│   │   subj8_results.csv    
-│   │   subj9_results.csv    
-│   └───figures    
-│           decoding_acc_over_time.png    
-└───PUDLR_svm__hilbert    
-    │   config.json    
-    │   subj10_results.csv    
-    │   subj1_results.csv    
-    │   subj2_results.csv    
-    │   subj3_results.csv    
-    │   subj4_results.csv    
-    │   subj5_results.csv    
-    │   subj6_results.csv    
-    │   subj7_results.csv    
-    │   subj8_results.csv    
-    │   subj9_results.csv    
-    └───figures    
-            decoding_acc_over_time.png    
-
-
 
 
 # Useful commands
