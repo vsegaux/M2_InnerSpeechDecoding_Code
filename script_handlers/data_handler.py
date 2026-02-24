@@ -25,7 +25,7 @@ class EEGDataLoader:
         sess_str = f"ses-0{session_id}"
         return Path(self.root_dir, "derivatives", self.config.data_type or "", subj_str, sess_str, f"{subj_str}_{sess_str}")
 
-    def load_subject_epochs(self, subject_id: int) -> mne.Epochs:
+    def load_subject_epochs(self, subject_id: int, type: str = "EEG") -> mne.Epochs:
         if self.config.DBG: print(f"\nLoading data for subj-{subject_id}")
         all_epochs = []
         all_events = []
@@ -34,7 +34,12 @@ class EEGDataLoader:
             path_prefix = self._get_subject_path(subject_id, session)
             if self.config.DBG: print(f"\nData path: {path_prefix}")
             
-            epochs = mne.read_epochs(f"{path_prefix}_eeg-epo.fif", verbose="ERROR")
+            if type == "EEG":
+                epochs = mne.read_epochs(f"{path_prefix}_eeg-epo.fif", verbose="ERROR")
+            elif type == "EMG":
+                epochs = mne.read_epochs(f"{path_prefix}_exg-epo.fif", verbose="ERROR")
+                # Keeping only mouth related channels
+                epochs.info["bads"] = ["EXG1", "EXG2", "EXG3", "EXG4", "EXG5", "EXG6"] # Removing reference and eye-related channels
             try:
                 events = pd.read_csv(f"{path_prefix}_events.dat").to_numpy()
             except Exception:
@@ -46,7 +51,8 @@ class EEGDataLoader:
         combined_epochs = mne.concatenate_epochs(all_epochs, add_offset=True, verbose="ERROR")
         combined_events = np.vstack(all_events)
         
-        combined_epochs.set_montage(self.montage)
+        if type == "EEG":
+            combined_epochs.set_montage(self.montage)
 
         if self.config.DBG: print(f"\nUpdating events for subj-{subject_id}")
         combined_epochs = self._update_events(combined_epochs, combined_events)
@@ -61,7 +67,8 @@ class EEGDataLoader:
         combined_epochs = self._get_condition_epochs(combined_epochs)
         # Dropping bad epochs this late to prevent them from impacting events
         # TODO: Add parameter? Especially since so many are dropped with the current threshold.
-        combined_epochs = combined_epochs.drop_bad(reject={"eeg": 150e-6}, verbose=self.config.DBG)
+        if type == "EEG":
+            combined_epochs = combined_epochs.drop_bad(reject={"eeg": 150e-6}, verbose=self.config.DBG)
 
         if self.config.DBG:
             # combined_epochs.plot_drop_log()
