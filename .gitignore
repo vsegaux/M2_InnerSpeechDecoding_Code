@@ -1,6 +1,6 @@
 data/
 Inner_Speech_Dataset/
 __pycache__/
-figures/
+# figures/
 # results/
 ds003626/

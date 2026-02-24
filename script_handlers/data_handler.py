@@ -63,10 +63,10 @@ class EEGDataLoader:
         # TODO: Add parameter? Especially since so many are dropped with the current threshold.
         combined_epochs = combined_epochs.drop_bad(reject={"eeg": 150e-6}, verbose=self.config.DBG)
 
-        # if self.config.DBG:
-        #     # combined_epochs.plot_drop_log()
-        drop_stats = combined_epochs.drop_log_stats()
-        print(f"Subject {subject_id}: Total drop percentage: {drop_stats}%")
+        if self.config.DBG:
+            # combined_epochs.plot_drop_log()
+            drop_stats = combined_epochs.drop_log_stats()
+            print(f"Subject {subject_id}: Total drop percentage: {drop_stats}%")
 
         return combined_epochs
     

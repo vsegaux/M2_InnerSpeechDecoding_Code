@@ -1,6 +1,6 @@
 from script_handlers.config_handler import Configuration
 import matplotlib
-# matplotlib.use("Agg") # To prevent the .close() from crashing when not in main thread
+matplotlib.use("Agg") # To prevent the .close() from crashing when not in main thread
 import matplotlib.pyplot as plt
 from matplotlib.colors import TwoSlopeNorm, Normalize, BoundaryNorm
 import seaborn as sns
@@ -133,8 +133,8 @@ class ResultsHandler:
 
         if patterns.shape[0] > 128:
             if self.config.DBG: print("Recovering envelop from real+imaginary data")
-            real_part = patterns[:128, :, :]
-            imag_part = patterns[128:, :, :]
+            real_part = patterns[:128, :]
+            imag_part = patterns[128:, :]
             patterns = np.sqrt(real_part**2 + imag_part**2) # still in sensor space
 
         if multi_class: patterns = np.mean(patterns, axis=1)
@@ -144,7 +144,7 @@ class ResultsHandler:
 
         # plotting the patterns
         evoked_figure = evoked_time_gen.plot_joint(
-            times=np.arange(0.5, 2.00, 0.250), title="patterns", **joint_kwargs
+            times=np.arange(0.5, 2.00, 0.200), title="patterns", show=False, **joint_kwargs
         )
         self._save_sensor_contrib(evoked_figure, subject)
 
@@ -154,7 +154,7 @@ class ResultsHandler:
         save_dir = Path(self.config.results_path) / "figures"
         ensure_dir(save_dir)
         
-        filename = f"S{subject}_sensor_contrib.png"
+        filename = f"S{subject}_sensor_contrib_patterns.png"
         path = save_dir / filename
         
         if self.config.DBG: print(f"\nSaving figure to: {path}")

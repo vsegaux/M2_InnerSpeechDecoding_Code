@@ -30,31 +30,31 @@ data_loader = EEGDataLoader(cfg)
 analysis_class = AnalysisHandler(cfg)
 results_class = ResultsHandler(cfg)
 
-all_epochs = []
+# all_epochs = []
 
-for subject in cfg.subjects:
+for subject in tqdm(cfg.subjects, desc=f"Subject loop", leave=False):
     epochs = data_loader.load_subject_epochs(subject)
-    all_epochs.append(epochs)
+    # all_epochs.append(epochs)
 
     # cosmomvpa-style
-    ajd_sensors_contrib_scores = analysis_class.get_adjacent_sensors_scores(epochs, subject)
+    # ajd_sensors_contrib_scores = analysis_class.get_adjacent_sensors_scores(epochs, subject)
     # ajd_sensors_contrib_scores = analysis_class.load_adjacent_sensors_scores(subject)
-    sensor_contrib_fig = results_class.save_sensor_contrib_fig(ajd_sensors_contrib_scores, epochs, subject)
+    # sensor_contrib_fig = results_class.save_sensor_contrib_fig(ajd_sensors_contrib_scores, epochs, subject)
 
     # MNE-Style
-    # fitted_time_decod = analysis_class.fit_decoding_model(epochs)
-    # sensor_contrib_fig = results_class.get_sensor_contrib(fitted_time_decod, epochs, subject)
+    fitted_time_decod = analysis_class.fit_decoding_model(epochs)
+    sensor_contrib_fig = results_class.get_sensor_contrib(fitted_time_decod, epochs, subject)
     
     # Generalization Matrix
-    generalization_scores = analysis_class.run_temporal_generalization(epochs, subject)
+    # generalization_scores = analysis_class.run_temporal_generalization(epochs, subject)
     # generalization_scores = analysis_class.load_generalization_scores(subject)
 
-    results_class.plot_TGM(subject, generalization_scores, epochs)
+    # results_class.plot_TGM(subject, generalization_scores, epochs)
 
 
 
-group_scores = analysis_class.run_GROUP_temporal_generalization(all_epochs)
-results_class.plot_TGM(subject, group_scores, epochs, "GROUP")
+# group_scores = analysis_class.run_GROUP_temporal_generalization(all_epochs)
+# results_class.plot_TGM(subject, group_scores, epochs, "GROUP")
     
 
 

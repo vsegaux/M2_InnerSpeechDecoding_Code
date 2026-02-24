@@ -15,5 +15,5 @@
     "data_path": "./ds003626",
     "data_type": "LC0.1_HC40_Notch_True_DS4_ICATrue_BaselineTrue",
     "results_path": "./results/generalization",
-    "DBG": true
+    "DBG": false
 }
