@@ -43,23 +43,28 @@
 Raw data was downloaded from [Nieto et al. github page](https://github.com/N-Nieto/Inner_Speech_Dataset) and place in the root directory ds003626/    
     
 The full raw .bdf file for each subject can be retrieved at    
-```ds003626\sub-01\ses-01\eeg\sub-01_ses-01_task-innerspeech_eeg.bdf
+```
+ds003626\sub-01\ses-01\eeg\sub-01_ses-01_task-innerspeech_eeg.bdf
 ```
 
 Other raw files are available in the following path:
-```ds003626\sub-01\ses-01\sub-01_ses-01{FILENAME}_eeg.bdf
+```
+ds003626\sub-01\ses-01\sub-01_ses-01{FILENAME}_eeg.bdf
 ```
 
 Latest computed annotations and bad channels are saved in .npy files at the following path:
-```ds003626\sub-01\ses-01\sub-01_ses-01_annotations_and_bads.npy
+```
+ds003626\sub-01\ses-01\sub-01_ses-01_annotations_and_bads.npy
 ```
 
 The ds003626/derivatives/ folder contains processed data, including the ICA solution and the epochs. The ICA solution is saved for each subject and session in the following path (based on the configuration file used for the preprocessing):
-```ds003626\derivatives\ICA\sub-01\ses-01\sub-01_ses-01_excluded_ica.fif
+```
+ds003626\derivatives\ICA\sub-01\ses-01\sub-01_ses-01_excluded_ica.fif
 ```
 
 Finally, the preprocessed data (ICA applied, filtered, bad channels interpolated) is saved in the following path:
-```ds003626\derivatives\{DATATYPE}\sub-01\ses-01\sub-01_ses-01_eeg-epo.fif
+```
+ds003626\derivatives\{DATATYPE}\sub-01\ses-01\sub-01_ses-01_eeg-epo.fif
 ```
 Along with the associated events.dat file.    
 'DATATYPE' will depend on the preprocessing configuration, here is the typical example for its value: 'LC0.1_HC40_Notch_True_DS4_ICATrue_BaselineFalse'
