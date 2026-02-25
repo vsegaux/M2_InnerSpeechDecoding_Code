@@ -84,6 +84,13 @@ class PreProcessingHandler:
         if self.config.DBG: print(f"Loading updated raw data from {file_name}")
         return mne.io.read_raw(file_name, preload=True, verbose="WARNING")
     
+    def get_annotattions_and_bads(self, subject, session, updated_name):
+        file_path = self.config.data_dir / (sub_name(subject) + "/ses-0" + str(session))
+        file_name = file_path / (sub_name(subject) + "_ses-0" + str(session) + updated_name)
+        if self.config.DBG: print(f"Loading updated raw data from {file_name}")
+        raw = mne.io.read_raw(file_name, preload=True, verbose="WARNING")
+        return raw.annotations, raw.info['bads']
+
     def correct_events_and_set_reference(self, rawdata, subject, session):
         events = get_events_from_raw(rawdata, subject, session)
         if self.config.DBG: print(f"\nChecking events for subject {subject}, session {session}")
@@ -157,14 +164,14 @@ class PreProcessingHandler:
         
         return rawdata, events
     
-    def append_annotations_and_bad_channels(self, rawdata, annotated_data):
+    def append_annotations_and_bad_channels(self, rawdata, annotations, bads):
         cur_annotations = rawdata.annotations if rawdata.annotations is not None else mne.Annotations([], [], [], orig_time=rawdata.info['meas_date'])
         # print(f"meas time: {rawdata.info['meas_date']}")
         # print(f"origin time of annotated_data: {annotated_data.annotations.orig_time}")
-        full_annotations = cur_annotations + annotated_data.annotations
+        full_annotations = cur_annotations + annotations
         # set_annotations overrides the previous ones
         rawdata = rawdata.set_annotations(full_annotations)
-        rawdata.info['bads'].extend(annotated_data.info['bads'])
+        rawdata.info['bads'].extend(bads)
 
         if self.config.DBG: print(f"\nFull annotations: {rawdata.annotations}")
         if self.config.DBG: print(f"Full bad channels: {rawdata.info['bads']}")

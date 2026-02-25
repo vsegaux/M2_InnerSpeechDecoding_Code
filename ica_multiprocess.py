@@ -16,22 +16,19 @@ def process_single_session(session_info, cfg_path):
     
     try:
         raw_data = pp_handler.get_raw_data(N_S, N_B)
-        annotated_data = pp_handler.get_annotated_data(N_S, N_B, "strict_updated_eeg.fif")
+        # annotated_data = pp_handler.get_annotated_data(N_S, N_B, "strict_updated_eeg.fif")
+        annotations, bads = pp_handler.get_annotattions_and_bads(N_S, N_B, "strict_updated_eeg.fif")
 
         raw_data, _ = pp_handler.correct_events_and_apply_montage(raw_data, N_S, N_B)
         
         # Add annotations from the EMG report file
         raw_data = pp_handler.tag_faulty_trials(raw_data, N_S, N_B)
         # Get annotations and bad channels from the annotated data:
-        raw_data = pp_handler.append_annotations_and_bad_channels(raw_data, annotated_data)
+        raw_data = pp_handler.append_annotations_and_bad_channels(raw_data, annotations, bads)
         raw_data = pp_handler.set_reference(raw_data)
 
         print_str = f"\nSubject: {N_S}, Session: {N_B} -- Bad channels: {raw_data.info['bads']} -- Annotations: {raw_data.annotations}\n"
         tqdm.write(print_str)
-        
-        if 'annotated_data' in locals(): annotated_data._data = None 
-        del annotated_data
-        gc.collect()
 
         ica, filtered_raw = pp_handler.fit_configured_ica(raw_data)
         pp_handler.save_ica_solution(ica, N_S, N_B)

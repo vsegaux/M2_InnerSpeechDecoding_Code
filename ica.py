@@ -26,20 +26,17 @@ for N_S in tqdm(cfg.subjects, desc="Subjects"):
 
         raw_data = pp_handler.get_raw_data(N_S, N_B)
 
-        annotated_data = pp_handler.get_annotated_data(N_S, N_B, "strict_updated_eeg.fif") # "automatic_eeg.fif"
+        annotations, bads = pp_handler.get_annotattions_and_bads(N_S, N_B, "strict_updated_eeg.fif")
 
         raw_data, _ = pp_handler.correct_events_and_apply_montage(raw_data, N_S, N_B)
 
         # Add annotations from the EMG report file
         raw_data = pp_handler.tag_faulty_trials(raw_data, N_S, N_B)
         # Get annotations and bad channels from the annotated data:
-        raw_data = pp_handler.append_annotations_and_bad_channels(raw_data, annotated_data)
+        raw_data = pp_handler.append_annotations_and_bad_channels(raw_data, annotations, bads)
 
         # set_reference filters out the bad channels
         raw_data = pp_handler.set_reference(raw_data)
-
-        if 'annotated_data' in locals(): annotated_data._data = None 
-        del annotated_data
 
         ica, filtered_raw = pp_handler.fit_configured_ica(raw_data)
 
