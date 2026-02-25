@@ -16,30 +16,30 @@ def process_single_session(session_info, cfg_path):
     
     try:
         raw_data = pp_handler.get_raw_data(N_S, N_B)
-        # annotated_data = pp_handler.get_annotated_data(N_S, N_B, "strict_updated_eeg.fif")
-        annotations, bads = pp_handler.get_annotattions_and_bads(N_S, N_B, "strict_updated_eeg.fif")
+
+        annotations, bads = pp_handler.get_annotattions_and_bads(N_S, N_B)
 
         raw_data, _ = pp_handler.correct_events_and_apply_montage(raw_data, N_S, N_B)
-        
+
         # Add annotations from the EMG report file
-        raw_data = pp_handler.tag_faulty_trials(raw_data, N_S, N_B)
-        # Get annotations and bad channels from the annotated data:
+        # Already included in the annotations loaded from the .npy file
+        # raw_data = pp_handler.tag_faulty_trials(raw_data, N_S, N_B)
+        # Get annotations and bad channels from the annotations .npy:
         raw_data = pp_handler.append_annotations_and_bad_channels(raw_data, annotations, bads)
+
+        # set_reference filters out the bad channels
         raw_data = pp_handler.set_reference(raw_data)
 
-        print_str = f"\nSubject: {N_S}, Session: {N_B} -- Bad channels: {raw_data.info['bads']} -- Annotations: {raw_data.annotations}\n"
-        tqdm.write(print_str)
-
+        # Fitting ICA on the filtered data (1Hz high-pass; 50Hz notch) 
         ica, filtered_raw = pp_handler.fit_configured_ica(raw_data)
+
         pp_handler.save_ica_solution(ica, N_S, N_B)
-        print_str = f"Subject: {N_S}, Session: {N_B}\nICA fitted successfully.\n"
-        tqdm.write(print_str)
 
-        fitted_and_excluded_ica = pp_handler.find_excluded_components_and_report(
-            ica, raw_data, filtered_raw, N_S, N_B
-        )
+        # ica = pp_handler.load_ica_solution(N_S, N_B)
+
+        fitted_and_excluded_ica = pp_handler.find_excluded_components_and_report(ica, raw_data, filtered_raw, N_S, N_B)
+
         pp_handler.save_ica_solution_with_excludes(fitted_and_excluded_ica, N_S, N_B)
-
 
         if 'filtered_raw' in locals(): filtered_raw._data = None 
         del filtered_raw

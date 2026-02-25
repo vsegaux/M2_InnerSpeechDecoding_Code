@@ -78,18 +78,18 @@ class PreProcessingHandler:
         rawdata, num_s = extract_subject_from_bdf(self.config.data_dir, subject, session)
         return rawdata
     
-    def get_annotated_data(self, subject, session, updated_name):
+    def get_raw_filtered(self, subject, session, updated_name):
         file_path = self.config.data_dir / (sub_name(subject) + "/ses-0" + str(session))
         file_name = file_path / (sub_name(subject) + "_ses-0" + str(session) + updated_name)
         if self.config.DBG: print(f"Loading updated raw data from {file_name}")
         return mne.io.read_raw(file_name, preload=True, verbose="WARNING")
     
-    def get_annotattions_and_bads(self, subject, session, updated_name):
+    def get_annotattions_and_bads(self, subject, session):
         file_path = self.config.data_dir / (sub_name(subject) + "/ses-0" + str(session))
-        file_name = file_path / (sub_name(subject) + "_ses-0" + str(session) + updated_name)
-        if self.config.DBG: print(f"Loading updated raw data from {file_name}")
-        raw = mne.io.read_raw(file_name, preload=True, verbose="WARNING")
-        return raw.annotations, raw.info['bads']
+        file_name = file_path / (sub_name(subject) + "_ses-0" + str(session) + "_annotations_and_bads.npy")
+        if self.config.DBG: print(f"Loading annotations and bads from {file_name}")
+        data = np.load(file_name, allow_pickle=True).item()
+        return data["annotations"], data["bads"]
 
     def correct_events_and_set_reference(self, rawdata, subject, session):
         events = get_events_from_raw(rawdata, subject, session)
@@ -183,6 +183,14 @@ class PreProcessingHandler:
         file_name = file_path / (sub_name(subject) + "_ses-0" + str(session) + updated_file_name)
         print(f"Saving updated raw data at {file_name}")
         rawdata.save(file_name, fmt="double", split_size="2GB", overwrite=True)
+
+    def save_annotations_and_bads(self, rawdata, subject, session):
+        file_path = self.config.data_dir / (sub_name(subject) + "/ses-0" + str(session))
+        file_name = file_path / (sub_name(subject) + "_ses-0" + str(session) + "_annotations_and_bads.npy")
+        if self.config.DBG: print(f"Saving annotations and bads at {file_name}")
+        annotations = rawdata.annotations
+        bads = rawdata.info['bads']
+        np.save(file_name, {"annotations": annotations, "bads": bads})
 
     def apply_configured_filtering(self, rawdata):
         if self.config.notch_bool:
@@ -338,12 +346,13 @@ class PreProcessingHandler:
         return ica, filt_raw
     
     def save_ica_solution(self, ica, subject, session):
-        file_name = self.handle_folder_and_file_name(subject, session, "_ica.fif")
+        file_name = self.get_ica_folder_and_file_name(subject, session, "_ica.fif")
         ica.save(file_name, overwrite=True, verbose=self.config.DBG)
 
     def save_ica_solution_with_excludes(self, ica, subject, session):
-        file_name = self.handle_folder_and_file_name(subject, session, "_excluded_ica.fif")
+        file_name = self.get_ica_folder_and_file_name(subject, session, "_excluded_ica.fif")
         ica.save(file_name, overwrite=True, verbose=self.config.DBG)
+
     def load_ica_solution(self, subject, session):
         file_name = self.get_ica_folder_and_file_name(subject, session, "_ica.fif")
         ica = mne.preprocessing.read_ica(file_name, verbose=self.config.DBG)

@@ -20,27 +20,31 @@ for N_S in tqdm(cfg.subjects, desc="Subjects"):
     # if N_S != 6: continue
     for N_B in tqdm(cfg.sessions, desc="Sessions", leave=False):
         # if N_B != 3: continue
-        # print("Subject: " + str(N_S))
-        # print("Session: " + str(N_B))
 
         # raw_data = pp_handler.get_raw_data(N_S, N_B)
+        raw_data = pp_handler.get_raw_filtered(N_S, N_B, "raw_filtered_eeg.fif")
 
-        annotated_data = pp_handler.get_annotated_data(N_S, N_B, "updated_eeg.fif")
+        annotations, bads = pp_handler.get_annotattions_and_bads(N_S, N_B)
 
-        annotated_data, _ = pp_handler.correct_events_and_apply_montage(annotated_data, N_S, N_B)
-        annotated_data = pp_handler.tag_faulty_trials(annotated_data, N_S, N_B)
+        raw_data = pp_handler.append_annotations_and_bad_channels(raw_data, annotations, bads)
 
-        # filtered_raw = pp_handler.apply_configured_filtering(raw_data)
+        # annotated_data, _ = pp_handler.correct_events_and_apply_montage(raw_data, N_S, N_B)
+        # annotated_data = pp_handler.tag_faulty_trials(annotated_data, N_S, N_B)
 
-        filtered_annotated_raw = pp_handler.interactive_inspection(annotated_data, N_S, N_B)
+        # raw_data = pp_handler.apply_configured_filtering(raw_data)
 
-        # filtered_annotated_raw = pp_handler.automatic_inspection(filtered_raw, N_S, N_B)
+        filtered_annotated_raw = pp_handler.interactive_inspection(raw_data, N_S, N_B)
+
+        # filtered_annotated_raw = pp_handler.automatic_inspection(raw_data, N_S, N_B)
 
         # Saving alongside the raw .bdf file
-        # pp_handler.save_updated_raw(filtered_annotated_raw, N_S, N_B, "strict_updated_eeg.fif") # "automatic_eeg.fif"
+        # Saving in a .npy file as a dict with keys "annotations" and "bads"
+        pp_handler.save_annotations_and_bads(filtered_annotated_raw, N_S, N_B)
+        # pp_handler.save_updated_raw(raw_data, N_S, N_B, "raw_filtered_eeg.fif")
 
-        # del raw_data
+        if 'raw_data' in locals(): raw_data._data = None 
+        del raw_data
         # del filtered_raw
-        del filtered_annotated_raw
+        # del annotated_data
         # del events
 
