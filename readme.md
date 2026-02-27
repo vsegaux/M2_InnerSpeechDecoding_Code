@@ -3,19 +3,40 @@
 - Check with Christelle for ICA flat components
 - Deepdive into Xie et al.
 ## Reunion vendredi 27/02
-- Discuter des topos étranges
-- Vérifier le script/pipeline complet de préprocessing
+- Vérifier le script/pipeline complet de préprocessing -- Discuter des topos étranges
 - Inspecter les données/epochs
-    - S1_B1: D8,9,10; B29, A13
+    - S1_B1: D8,9,10; A13, B29? C7? C8-C21? et C26-C32
+        - 1425-1475
+        - 1050-1060
+- drive
+
+TODO: vérifier la frequence d'échantillonage, pour etre au minimum a 256, voir 128 au final
+TODO: check le signal filtré/prèt à etre epoché! vérifier qu'il ait l'air ok (potentiellement retier/assouplir le reject sur certains sujets)
+TODO: Utiliser les epochs RAW EMG si on veut classifier en se basant dessus! -> Avoir une pipeline qui ne les filtre pas-> Permet de décoder sur les periodes de mouvement (overt)
+
+TODO: palette de couleur 'RdBu'? avec la chance à 0
 
 # PreProcessing pipeline
 ## Step description
 1. Inspection visuelle avec premier filtrage entre 0.1 et 40 Hz, on marque les “bad channels” et “bad segments”.
-2. Common average referencing (this excludes bad channels by default).
+2. Common average referencing (this excludes bad channels by default). TODO: potentiellement à déplacer (après ICA voir après interpolation), à discuter dans l'équipe! + comparer pour un sujet si les composants corrélés sont les memes avec/sans referencing
 3. ICA with 1 Hz HP filter (again excluding bad channels), remove artefacts (detected by correlation with EXG channels) 
-4. Apply ICA solution to “raw” (0.1-40 Hz) signal.
+4. Apply ICA solution to “raw” TODO: Unfiltered!! (0.1-40 Hz) signal.
 5. Interpolate bad channels (see https://mne.tools/stable/generated/mne.io.Raw.html#mne.io.Raw.interpolate_bads).
 6. Epochs creation, rejecting epochs that we annotated in 1. and further excludes epochs with activity larger than  reject={“eeg": 150e-6}
+
+
+## 
+01. Loads raw for the entire experiment, sets montage
+02. Marks bad channels (do not interpolate yet)
+03. Fits ICA on a filtered (>1 Hz) copy of raw
+04. Finds EOG components and sets ica.exclude
+05. Applies ICA to the unfiltered raw, raw_clean = ica.apply(raw.copy())
+06. Sets EEG reference (CAR)
+07. Interpolates bad channels
+08. Create epochs from raw_clean_filtered (1–40 Hz, etc) with reject_by_annotation=True
+09. Post-processes epochs, checks metadata, baseline, etc
+
 
  ## Steps as implemented
 1. data_inspection.py: Manually or automatically inspect the data. Manually inspecting it allows to reject bad channels and annotate bad periods. Automatical inspection only tags bad channels.    
