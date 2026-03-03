@@ -117,10 +117,10 @@ class PreProcessingHandler:
         print("Press 'a' to toggle annotation mode, then select contaminated spans on the plot.")
         print("Close the plot window to continue.")
 
-        picks = mne.pick_types(rawdata.info, eeg=True, exclude=self.exg_channels, stim=False)
+        # picks = mne.pick_types(rawdata.info, eeg=True, exclude=self.exg_channels, stim=False)
         # for group in ["A.", "B.", "C.", "D."]:
             # picks = mne.pick_channels_regexp(rawdata.ch_names, regexp=["A.", "B.", "C.", "D."])
-        rawdata.plot(order=picks, block=True, verbose=False, scalings={'eeg':40e-6})
+        rawdata.plot(block=True, verbose=False, scalings={'eeg':150e-6})
         
         print(rawdata.info["bads"])
 
@@ -380,7 +380,7 @@ class PreProcessingHandler:
         #     print(f"Fraction of {channel_type} variance explained by all components: {ratio}")
 
         source_fig = ica.plot_sources(filtered_raw, show_scrollbars=False, show=False)
-        source_fig_name = self.handle_folder_and_file_name(subject, session, "sources.png")
+        source_fig_name = self.get_ica_folder_and_file_name(subject, session, "sources.png")
         source_fig.savefig(source_fig_name)
 
         # 2. Plot all ICA sources
@@ -389,11 +389,11 @@ class PreProcessingHandler:
         components_fig = ica.plot_components(show=False)
         if isinstance(components_fig, list):
             for idx, fig in enumerate(components_fig):
-                fig_name = self.handle_folder_and_file_name(subject, session, f"component_{idx}.png")
+                fig_name = self.get_ica_folder_and_file_name(subject, session, f"component_{idx}.png")
                 fig.savefig(fig_name)
                 report.add_figure(fig, title=f'ICA Component {idx} - S{subject}_B{session}')
         else:
-            components_fig_name = self.handle_folder_and_file_name(subject, session, "components.png")
+            components_fig_name = self.get_ica_folder_and_file_name(subject, session, "components.png")
             components_fig.savefig(components_fig_name)
 
             # Plot ICA components spatial maps
@@ -411,7 +411,7 @@ class PreProcessingHandler:
                 report.add_figure(fig_sources, title=f'Sources of Gaze Components ({ch}) - S{subject}_B{session}')
             report.add_figure(gaze_scores_fig, title=f'ICA Component Scores Gaze ({ch}) - S{subject}_B{session}')
 
-            gaze_scores_fig_name = self.handle_folder_and_file_name(subject, session, f"gaze_scores_{ch}.png")
+            gaze_scores_fig_name = self.get_ica_folder_and_file_name(subject, session, f"gaze_scores_{ch}.png")
             gaze_scores_fig.savefig(gaze_scores_fig_name)
 
         for ch in self.Blinks_channels:
@@ -424,7 +424,7 @@ class PreProcessingHandler:
                 report.add_figure(fig_sources, title=f'Sources of Blink Components ({ch}) - S{subject}_B{session}')
             report.add_figure(blink_scores_fig, title=f'ICA Component Scores Blink ({ch}) - S{subject}_B{session}')
 
-            blink_scores_fig_name = self.handle_folder_and_file_name(subject, session, f"blink_scores_{ch}.png")
+            blink_scores_fig_name = self.get_ica_folder_and_file_name(subject, session, f"blink_scores_{ch}.png")
             blink_scores_fig.savefig(blink_scores_fig_name)
 
         for ch in self.Mouth_channels:
@@ -437,7 +437,7 @@ class PreProcessingHandler:
                 report.add_figure(fig_sources, title=f'Sources of Mouth Components ({ch}) - S{subject}_B{session}')
             report.add_figure(mouth_scores_fig, title=f'ICA Component Scores Mouth ({ch}) - S{subject}_B{session}')
 
-            mouth_scores_fig_name = self.handle_folder_and_file_name(subject, session, f"mouth_scores_{ch}.png")
+            mouth_scores_fig_name = self.get_ica_folder_and_file_name(subject, session, f"mouth_scores_{ch}.png")
             mouth_scores_fig.savefig(mouth_scores_fig_name)
 
         # remove potential duplicates from the above computation
@@ -449,7 +449,7 @@ class PreProcessingHandler:
         report.add_html(f'<h3>ICA Exclusion Information</h3><p>{exclusion_text}</p>', title='ICA Exclusions')
         
         # Save the report
-        report_file = self.handle_folder_and_file_name(subject, session, "_ICA_report.html")
+        report_file = self.get_ica_folder_and_file_name(subject, session, "_ICA_report.html")
         report.save(report_file, overwrite=True)
 
         return ica
@@ -521,11 +521,11 @@ class PreProcessingHandler:
         if 3 in self.config.subjects: adhoc_subject_3(root_dir=self.config.save_dir)
 
     def get_ica_folder_and_file_name(self, subject, session, file_suffix):
-        file_path = self.config.ica_dir / (sub_name(subject) + "/ses-0" + str(session))
+        file_path = Path(self.config.ica_dir) / (sub_name(subject) + "/ses-0" + str(session))
         ensure_dir(str(file_path))
         return file_path / (sub_name(subject) + "_ses-0" + str(session) + file_suffix)
 
     def handle_folder_and_file_name(self, subject, session, file_suffix):
-        file_path = self.config.save_dir / (sub_name(subject) + "/ses-0" + str(session))
+        file_path = Path(self.config.save_dir) / (sub_name(subject) + "/ses-0" + str(session))
         ensure_dir(str(file_path))
         return file_path / (sub_name(subject) + "_ses-0" + str(session) + file_suffix)
