@@ -91,7 +91,7 @@ class PreProcessingHandler:
         data = np.load(file_name, allow_pickle=True).item()
         return data["annotations"], data["bads"]
 
-    def correct_events_and_set_reference(self, rawdata, subject, session):
+    def correct_events_and_set_reference(self, rawdata: mne.io.Raw, subject, session):
         events = get_events_from_raw(rawdata, subject, session)
         if self.config.DBG: print(f"\nChecking events for subject {subject}, session {session}")
         # Check and Correct baseline tags
@@ -108,11 +108,11 @@ class PreProcessingHandler:
 
         return rawdata, events
     
-    def set_reference(self, rawdata):
+    def set_reference(self, rawdata: mne.io.Raw) -> mne.io.Raw:
         rawdata.set_eeg_reference(ref_channels=self.Ref_channels, verbose=self.config.DBG)
         return rawdata
 
-    def interactive_inspection(self, rawdata, subject, session):
+    def interactive_inspection(self, rawdata: mne.io.Raw, subject, session):
         print("Click on the channels that need to be marked as bad.")
         print("Press 'a' to toggle annotation mode, then select contaminated spans on the plot.")
         print("Close the plot window to continue.")
@@ -132,7 +132,7 @@ class PreProcessingHandler:
        
         return rawdata
     
-    def automatic_inspection(self, rawdata, subject, session):
+    def automatic_inspection(self, rawdata: mne.io.Raw, subject, session):
 
         pyprep_class = NoisyChannels(rawdata, do_detrend=False) # No detrend since data is already filtered 0.1-40Hz
         pyprep_class.find_all_bads()
@@ -149,7 +149,7 @@ class PreProcessingHandler:
        
         return rawdata
     
-    def correct_events_and_apply_montage(self, rawdata, subject, session):
+    def correct_events_and_apply_montage(self, rawdata: mne.io.Raw, subject, session):
         events = get_events_from_raw(rawdata, subject, session)
         if self.config.DBG: print(f"\nChecking events for subject {subject}, session {session}")
 
@@ -164,7 +164,7 @@ class PreProcessingHandler:
         
         return rawdata, events
     
-    def append_annotations_and_bad_channels(self, rawdata, annotations, bads):
+    def append_annotations_and_bad_channels(self, rawdata: mne.io.Raw, annotations, bads):
         cur_annotations = rawdata.annotations if rawdata.annotations is not None else mne.Annotations([], [], [], orig_time=rawdata.info['meas_date'])
         # print(f"meas time: {rawdata.info['meas_date']}")
         # print(f"origin time of annotated_data: {annotated_data.annotations.orig_time}")
@@ -178,13 +178,13 @@ class PreProcessingHandler:
 
         return rawdata
 
-    def save_updated_raw(self, rawdata, subject, session, updated_file_name):
+    def save_updated_raw(self, rawdata: mne.io.Raw, subject, session, updated_file_name):
         file_path = self.config.data_dir / (sub_name(subject) + "/ses-0" + str(session))
         file_name = file_path / (sub_name(subject) + "_ses-0" + str(session) + updated_file_name)
         print(f"Saving updated raw data at {file_name}")
         rawdata.save(file_name, fmt="double", split_size="2GB", overwrite=True)
 
-    def save_annotations_and_bads(self, rawdata, subject, session):
+    def save_annotations_and_bads(self, rawdata: mne.io.Raw, subject, session):
         file_path = self.config.data_dir / (sub_name(subject) + "/ses-0" + str(session))
         file_name = file_path / (sub_name(subject) + "_ses-0" + str(session) + "_annotations_and_bads.npy")
         if self.config.DBG: print(f"Saving annotations and bads at {file_name}")
@@ -192,7 +192,7 @@ class PreProcessingHandler:
         bads = rawdata.info['bads']
         np.save(file_name, {"annotations": annotations, "bads": bads})
 
-    def apply_configured_filtering(self, rawdata):
+    def apply_configured_filtering(self, rawdata: mne.io.Raw):
         if self.config.notch_bool:
             if self.config.DBG: print(f"\nApplying Notch filter at 50Hz and harmonics")
             rawdata = mne.io.Raw.notch_filter(rawdata, freqs=np.arange(50, 251, 50), verbose=False)
@@ -203,7 +203,7 @@ class PreProcessingHandler:
 
         return rawdata
 
-    def get_baseline_epochs(self, rawdata) -> mne.Epochs:
+    def get_baseline_epochs(self, rawdata: mne.io.Raw) -> mne.Epochs:
         event_array = rawdata.event
         t_baseline = (
             event_array[event_array[:, 2] == 14, 0]
@@ -226,7 +226,7 @@ class PreProcessingHandler:
             verbose=self.config.DBG
         )
     
-    def get_eeg_epochs(self, rawdata) -> mne.Epochs:
+    def get_eeg_epochs(self, rawdata: mne.io.Raw) -> mne.Epochs:
         picks_eeg = mne.pick_types(
             rawdata.info,
             eeg=True,
@@ -250,7 +250,7 @@ class PreProcessingHandler:
             verbose=self.config.DBG
         )
     
-    def get_exg_epochs(self, rawdata) -> mne.Epochs:
+    def get_exg_epochs(self, rawdata: mne.io.Raw) -> mne.Epochs:
         picks_eog = mne.pick_types(
             rawdata.info,
             eeg=False,
@@ -270,7 +270,7 @@ class PreProcessingHandler:
             verbose=self.config.DBG
         )
     
-    def tag_faulty_trials(self, rawdata, subjet, session):
+    def tag_faulty_trials(self, rawdata: mne.io.Raw, subjet, session):
 
         report = extract_report(Path("./data"), session, subjet)
 
@@ -313,7 +313,7 @@ class PreProcessingHandler:
         }
     
 
-    def fit_configured_ica(self, rawdata) -> mne.preprocessing.ICA:
+    def fit_configured_ica(self, rawdata: mne.io.Raw) -> mne.preprocessing.ICA:
         if not self.config.ica_bool: return None
 
         rawdata.set_montage(self.custom_montage)
@@ -345,11 +345,11 @@ class PreProcessingHandler:
 
         return ica, filt_raw
     
-    def save_ica_solution(self, ica, subject, session):
+    def save_ica_solution(self, ica: mne.preprocessing.ICA, subject, session):
         file_name = self.get_ica_folder_and_file_name(subject, session, "_ica.fif")
         ica.save(file_name, overwrite=True, verbose=self.config.DBG)
 
-    def save_ica_solution_with_excludes(self, ica, subject, session):
+    def save_ica_solution_with_excludes(self, ica: mne.preprocessing.ICA, subject, session):
         file_name = self.get_ica_folder_and_file_name(subject, session, "_excluded_ica.fif")
         ica.save(file_name, overwrite=True, verbose=self.config.DBG)
 
@@ -364,7 +364,7 @@ class PreProcessingHandler:
         return ica
     
 
-    def find_excluded_components_and_report(self, ica, rawdata, filtered_raw, subject, session):
+    def find_excluded_components_and_report(self, ica: mne.preprocessing.ICA, rawdata: mne.io.Raw, filtered_raw: mne.io.Raw, subject, session):
         # Create the report
         report = mne.Report(title=f'ICA_S{subject}_B{session}', verbose=self.config.DBG)
         
@@ -502,17 +502,17 @@ class PreProcessingHandler:
         if self.config.DBG: print(f"Saing events file at {file_name}")
         events.to_csv(file_name, index=False)
 
-    def save_baseline(self, baseline_epochs, subject, session):
+    def save_baseline(self, baseline_epochs: mne.Epochs, subject, session):
         file_name = self.handle_folder_and_file_name(subject, session, "_baseline-epo.fif")
         if self.config.DBG: print(f"Saing baseline epochs at {file_name}")
         baseline_epochs.save(file_name, fmt="double", split_size="2GB", overwrite=True)
 
-    def save_eeg(self, eeg_epochs, subject, session):
+    def save_eeg(self, eeg_epochs: mne.Epochs, subject, session):
         file_name = self.handle_folder_and_file_name(subject, session, "_eeg-epo.fif")
         if self.config.DBG: print(f"Saing eeg epochs at {file_name}")
         eeg_epochs.save(file_name, fmt="double", split_size="2GB", overwrite=True)
 
-    def save_exg(self, exg_epochs, subject, session):
+    def save_exg(self, exg_epochs: mne.Epochs, subject, session):
         file_name = self.handle_folder_and_file_name(subject, session, "_exg-epo.fif")
         if self.config.DBG: print(f"Saing exg epochs at {file_name}")
         exg_epochs.save(file_name, fmt="double", split_size="2GB", overwrite=True)
