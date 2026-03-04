@@ -25,15 +25,12 @@ for N_S in tqdm(cfg.subjects, desc="Subjects"):
 
         raw_data, events = pp_handler.correct_events_and_apply_montage(raw_data, N_S, N_B)
 
-        annotated_data = pp_handler.get_annotated_data(N_S, N_B, "strict_updated_eeg.fif") # "automatic_eeg.fif"
+        annotations, bads = pp_handler.get_annotattions_and_bads(N_S, N_B)
 
-        raw_data = pp_handler.append_annotations_and_bad_channels(raw_data, annotated_data)
+        raw_data = pp_handler.append_annotations_and_bad_channels(raw_data, annotations, bads)
 
-        if 'annotated_data' in locals(): annotated_data._data = None 
-        del annotated_data
+        del annotations, bads
         gc.collect()
-
-        raw_data = pp_handler.apply_configured_filtering(raw_data)
 
         ready_to_apply_ica = pp_handler.load_ica_solution_with_excludes(N_S, N_B)
 
@@ -42,6 +39,10 @@ for N_S in tqdm(cfg.subjects, desc="Subjects"):
         raw_data = ready_to_apply_ica.apply(raw_data)
 
         raw_data = pp_handler.interpolate_bad_channels(raw_data)
+
+        raw_data = pp_handler.set_reference(raw_data)
+
+        raw_data = pp_handler.apply_configured_filtering(raw_data)
 
         eeg_epochs = pp_handler.get_eeg_epochs(raw_data)
 
