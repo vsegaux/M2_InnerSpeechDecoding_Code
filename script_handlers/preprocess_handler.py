@@ -109,7 +109,10 @@ class PreProcessingHandler:
         return rawdata, events
     
     def set_reference(self, rawdata: mne.io.Raw) -> mne.io.Raw:
-        rawdata.set_eeg_reference(ref_channels=self.Ref_channels, verbose=self.config.DBG)
+        # Excluding EXG channels so they are not used in the average computation
+        rawdata.info['bads'].extend(self.exg_channels)
+        rawdata.set_eeg_reference(verbose=self.config.DBG)
+        rawdata.info['bads'] = [ch for ch in rawdata.info['bads'] if ch not in self.exg_channels]
         return rawdata
 
     def interactive_inspection(self, rawdata: mne.io.Raw, subject, session):
@@ -335,7 +338,7 @@ class PreProcessingHandler:
             random_state=self.config.ica_random_state,
             method=self.config.ica_method,
             # fit_params=self.config.ica_fit_params,
-            max_iter="auto",
+            max_iter=1500, # 500 for 'picard', too low for some subjects
             verbose=self.config.DBG
         )
 
@@ -389,8 +392,6 @@ class PreProcessingHandler:
         components_fig = ica.plot_components(show=False)
         if isinstance(components_fig, list):
             for idx, fig in enumerate(components_fig):
-                fig_name = self.get_ica_folder_and_file_name(subject, session, f"component_{idx}.png")
-                fig.savefig(fig_name)
                 report.add_figure(fig, title=f'ICA Component {idx} - S{subject}_B{session}')
         else:
             components_fig_name = self.get_ica_folder_and_file_name(subject, session, "components.png")
@@ -400,49 +401,66 @@ class PreProcessingHandler:
             report.add_figure(components_fig, title=f'ICA Components - S{subject}_B{session}')
 
         ica.exclude = []
+
+        print(f"\nDetecting sources correlated with Mouth Movements")
+        eMg_idx, scores = ica.find_bads_muscle(rawdata, verbose=True)     
+        ica.exclude.extend(eMg_idx)   
+        mouth_scores_fig = ica.plot_scores(scores, title=f"ICA components Mouth scores", show=False)
+
+        if len(eMg_idx) > 0:
+            fig_sources = ica.plot_sources(rawdata, picks=eMg_idx, show_scrollbars=False, show=False)
+            # clear eMg_idx from the exclude list to avoid displaying them in the next plots
+            ica.exclude = [idx for idx in ica.exclude if idx not in eMg_idx]
+
+            report.add_figure(fig_sources, title=f'Sources of Mouth Components - S{subject}_B{session}')
+            report.add_figure(mouth_scores_fig, title=f'ICA Component Scores Mouth - S{subject}_B{session}')
+
+        mouth_scores_fig_name = self.get_ica_folder_and_file_name(subject, session, f"mouth_scores.png")
+        mouth_scores_fig.savefig(mouth_scores_fig_name)
+
         # Detect sources by correlation
+        gaze_idx = []
         for ch in self.Gaze_channels:
             print(f"\nDetecting sources correlated with {ch} (Gaze)")
             eog_idx, scores = ica.find_bads_eog(rawdata, ch_name=ch, verbose=False)
+            gaze_idx.extend(eog_idx)
             ica.exclude.extend(eog_idx)
             gaze_scores_fig = ica.plot_scores(scores, title=f"ICA components Gaze ({ch}) scores", show=False)
+
             if len(eog_idx) > 0:
+                
                 fig_sources = ica.plot_sources(rawdata, picks=eog_idx, show_scrollbars=False, show=False)
+                ica.exclude = [idx for idx in ica.exclude if idx not in eog_idx]
+
                 report.add_figure(fig_sources, title=f'Sources of Gaze Components ({ch}) - S{subject}_B{session}')
-            report.add_figure(gaze_scores_fig, title=f'ICA Component Scores Gaze ({ch}) - S{subject}_B{session}')
+                report.add_figure(gaze_scores_fig, title=f'ICA Component Scores Gaze ({ch}) - S{subject}_B{session}')
 
             gaze_scores_fig_name = self.get_ica_folder_and_file_name(subject, session, f"gaze_scores_{ch}.png")
             gaze_scores_fig.savefig(gaze_scores_fig_name)
 
+        blink_idx = []
         for ch in self.Blinks_channels:
             print(f"\nDetecting sources correlated with {ch} (Blink)")
             eog_idx, scores = ica.find_bads_eog(rawdata, ch_name=ch, verbose=False)
+            blink_idx.extend(eog_idx)
             ica.exclude.extend(eog_idx)
             blink_scores_fig = ica.plot_scores(scores, title=f"ICA components Blink ({ch}) scores", show=False)
+
             if len(eog_idx) > 0:
                 fig_sources = ica.plot_sources(rawdata, picks=eog_idx, show_scrollbars=False, show=False)
+                ica.exclude = [idx for idx in ica.exclude if idx not in eog_idx]
+                
                 report.add_figure(fig_sources, title=f'Sources of Blink Components ({ch}) - S{subject}_B{session}')
-            report.add_figure(blink_scores_fig, title=f'ICA Component Scores Blink ({ch}) - S{subject}_B{session}')
+                report.add_figure(blink_scores_fig, title=f'ICA Component Scores Blink ({ch}) - S{subject}_B{session}')
 
             blink_scores_fig_name = self.get_ica_folder_and_file_name(subject, session, f"blink_scores_{ch}.png")
             blink_scores_fig.savefig(blink_scores_fig_name)
 
-        for ch in self.Mouth_channels:
-            print(f"\nDetecting sources correlated with {ch} (Mouth)")
-            eog_idx, scores = ica.find_bads_eog(rawdata, ch_name=ch, verbose=False)
-            ica.exclude.extend(eog_idx)
-            mouth_scores_fig = ica.plot_scores(scores, title=f"ICA components Mouth ({ch}) scores", show=False)
-            if len(eog_idx) > 0:
-                fig_sources = ica.plot_sources(rawdata, picks=eog_idx, show_scrollbars=False, show=False)
-                report.add_figure(fig_sources, title=f'Sources of Mouth Components ({ch}) - S{subject}_B{session}')
-            report.add_figure(mouth_scores_fig, title=f'ICA Component Scores Mouth ({ch}) - S{subject}_B{session}')
-
-            mouth_scores_fig_name = self.get_ica_folder_and_file_name(subject, session, f"mouth_scores_{ch}.png")
-            mouth_scores_fig.savefig(mouth_scores_fig_name)
-
-        # remove potential duplicates from the above computation
+        # Add all excluded components and remove potential duplicates from the above computation
+        ica.exclude.extend(eMg_idx)
+        ica.exclude.extend(gaze_idx)
+        ica.exclude.extend(blink_idx)
         ica.exclude = sorted(list(set([int(x) for x in ica.exclude])))
-
 
         # Add text explaining which components are suggested for exclusion
         exclusion_text = f"Suggested components to exclude for EXG: {ica.exclude}. Total: {len(ica.exclude)} components."
@@ -451,6 +469,15 @@ class PreProcessingHandler:
         # Save the report
         report_file = self.get_ica_folder_and_file_name(subject, session, "_ICA_report.html")
         report.save(report_file, overwrite=True)
+
+        del report
+        # Closing all figures to free up memory
+        import matplotlib.pyplot as plt
+        plt.close('all')
+        del fig_sources
+        del mouth_scores_fig
+        del gaze_scores_fig
+        del blink_scores_fig
 
         return ica
 
