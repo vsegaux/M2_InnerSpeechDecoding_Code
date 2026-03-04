@@ -4,8 +4,6 @@ from tqdm import tqdm
 import argparse
 import gc
 
-import mne
-
 parser = argparse.ArgumentParser()
 parser.add_argument("cfg_path", type=str)
 
@@ -35,9 +33,6 @@ for N_S in tqdm(cfg.subjects, desc="Subjects"):
         # raw_data = pp_handler.tag_faulty_trials(raw_data, N_S, N_B)
         # Get annotations and bad channels from the annotations .npy:
         raw_data = pp_handler.append_annotations_and_bad_channels(raw_data, annotations, bads)
-
-        # set_reference filters out the bad channels
-        raw_data = pp_handler.set_reference(raw_data)
 
         # Fitting ICA on the filtered data (1Hz high-pass; 50Hz notch) 
         ica, filtered_raw = pp_handler.fit_configured_ica(raw_data)
