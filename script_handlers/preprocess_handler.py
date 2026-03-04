@@ -394,8 +394,8 @@ class PreProcessingHandler:
             for idx, fig in enumerate(components_fig):
                 report.add_figure(fig, title=f'ICA Component {idx} - S{subject}_B{session}')
         else:
-            components_fig_name = self.get_ica_folder_and_file_name(subject, session, "components.png")
-            components_fig.savefig(components_fig_name)
+            # components_fig_name = self.get_ica_folder_and_file_name(subject, session, "components.png")
+            # components_fig.savefig(components_fig_name)
 
             # Plot ICA components spatial maps
             report.add_figure(components_fig, title=f'ICA Components - S{subject}_B{session}')
@@ -439,8 +439,8 @@ class PreProcessingHandler:
                 report.add_figure(fig_sources, title=f'Sources of Gaze Components ({ch}) - S{subject}_B{session}')
                 report.add_figure(gaze_scores_fig, title=f'ICA Component Scores Gaze ({ch}) - S{subject}_B{session}')
 
-            gaze_scores_fig_name = self.get_ica_folder_and_file_name(subject, session, f"gaze_scores_{ch}.png")
-            gaze_scores_fig.savefig(gaze_scores_fig_name)
+            # gaze_scores_fig_name = self.get_ica_folder_and_file_name(subject, session, f"gaze_scores_{ch}.png")
+            # gaze_scores_fig.savefig(gaze_scores_fig_name)
 
         blink_idx = []
         for ch in self.Blinks_channels:
@@ -457,8 +457,8 @@ class PreProcessingHandler:
                 report.add_figure(fig_sources, title=f'Sources of Blink Components ({ch}) - S{subject}_B{session}')
                 report.add_figure(blink_scores_fig, title=f'ICA Component Scores Blink ({ch}) - S{subject}_B{session}')
 
-            blink_scores_fig_name = self.get_ica_folder_and_file_name(subject, session, f"blink_scores_{ch}.png")
-            blink_scores_fig.savefig(blink_scores_fig_name)
+            # blink_scores_fig_name = self.get_ica_folder_and_file_name(subject, session, f"blink_scores_{ch}.png")
+            # blink_scores_fig.savefig(blink_scores_fig_name)
 
         # Add all excluded components and remove potential duplicates from the above computation
         ica.exclude.extend(eMg_idx)
