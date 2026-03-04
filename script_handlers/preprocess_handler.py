@@ -414,6 +414,10 @@ class PreProcessingHandler:
 
             report.add_figure(fig_sources, title=f'Sources of Mouth Components - S{subject}_B{session}')
             report.add_figure(mouth_scores_fig, title=f'ICA Component Scores Mouth - S{subject}_B{session}')
+            
+            # Saving the eMg_idx for potential later use:
+            exg_idx_file = self.get_ica_folder_and_file_name(subject, session, f"mouth_excluded.npy")
+            np.save(exg_idx_file, eMg_idx)
 
         mouth_scores_fig_name = self.get_ica_folder_and_file_name(subject, session, f"mouth_scores.png")
         mouth_scores_fig.savefig(mouth_scores_fig_name)
