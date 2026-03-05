@@ -66,9 +66,10 @@ class EEGDataLoader:
         
         combined_epochs = self._get_condition_epochs(combined_epochs)
         # Dropping bad epochs this late to prevent them from impacting events
-        # TODO: Add parameter? Especially since so many are dropped with the current threshold.
         if type == "EEG":
-            combined_epochs = combined_epochs.drop_bad(reject={"eeg": 150e-6}, verbose=self.config.DBG)
+            # TODO: Add parameter? Maybe a parameter array..
+            threshold = 200e-6 if subject_id == 2 else 150e-6
+            combined_epochs = combined_epochs.drop_bad(reject={"eeg": threshold}, verbose=self.config.DBG)
 
         if self.config.DBG:
             # combined_epochs.plot_drop_log()

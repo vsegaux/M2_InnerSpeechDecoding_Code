@@ -40,9 +40,9 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Grid Search")):
     for subject in tqdm(cfg.subjects, desc=f"Current trial ({run_idx})", leave=False):
         try:
             epochs = data_loader.load_subject_epochs(subject)
-            # subj_mean_score = analysis_class.run_decoding(epochs)
-            # subj_df = analysis_class.format_results(subj_mean_score, epochs.times, subject)
-            # all_subj_data.append(subj_df)
+            subj_mean_score = analysis_class.run_decoding(epochs)
+            subj_df = analysis_class.format_results(subj_mean_score, epochs.times, subject)
+            all_subj_data.append(subj_df)
 
             del epochs
         except Exception as e:

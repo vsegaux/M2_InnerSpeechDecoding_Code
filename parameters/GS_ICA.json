@@ -13,7 +13,7 @@
     "avg_n_trials": [null, 5],
     "save_fig": true,
     "data_path": "./ds003626",
-    "data_type": "LC0.1_HC40_Notch_True_DS4_ICATrue_BaselineTrue",
-    "results_path": "./results/GS_debugging",
+    "data_type": "LC1_HC40_Notch_True_DS4_ICATrue_BaselineTrue",
+    "results_path": "./results/GS_ICA_CLEAN",
     "DBG": false
 }
