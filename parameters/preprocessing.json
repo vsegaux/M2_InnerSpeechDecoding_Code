@@ -3,10 +3,10 @@
     "sessions": [1, 2, 3],
     "ds_rate": 4,
     "filter_bool": true,
-    "low_cut": 0.1,
+    "low_cut": 1,
     "high_cut": 40,
     "notch_bool": true,
     "baseline_bool": true,
-    "ica_dir": "./ds003626/derivatives/ICA",
+    "ica_dir": "./ds003626/derivatives/ICA_CLEAN",
     "DBG": true
 }
