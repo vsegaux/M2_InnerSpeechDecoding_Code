@@ -25,6 +25,13 @@ for N_S in tqdm(cfg.subjects, desc="Subjects"):
 
         raw_data, events = pp_handler.correct_events_and_apply_montage(raw_data, N_S, N_B)
 
+        # Fetching EXG epochs before removing artefacts (to keep EMG intact)
+        exg_epochs = pp_handler.get_exg_epochs(raw_data)
+        pp_handler.save_exg(exg_epochs, N_S, N_B)
+
+        if 'exg_epochs' in locals(): exg_epochs._data = None 
+        del exg_epochs
+
         annotations, bads = pp_handler.get_annotattions_and_bads(N_S, N_B)
 
         raw_data = pp_handler.append_annotations_and_bad_channels(raw_data, annotations, bads)
@@ -38,21 +45,20 @@ for N_S in tqdm(cfg.subjects, desc="Subjects"):
 
         raw_data = ready_to_apply_ica.apply(raw_data)
 
-        raw_data = pp_handler.interpolate_bad_channels(raw_data)
-
         raw_data = pp_handler.set_reference(raw_data)
+
+        raw_data = pp_handler.interpolate_bad_channels(raw_data)
 
         raw_data = pp_handler.apply_configured_filtering(raw_data)
 
-        eeg_epochs = pp_handler.get_eeg_epochs(raw_data)
+        raw_data.plot(block=True, verbose=False, scalings={'eeg':150e-6})
 
-        exg_epochs = pp_handler.get_exg_epochs(raw_data)
+        eeg_epochs = pp_handler.get_eeg_epochs(raw_data)
 
         # Fetch kept events indices
         kept_indices = eeg_epochs.selection
         pp_handler.save_events_file(events, kept_indices, N_S, N_B)
         pp_handler.save_eeg(eeg_epochs, N_S, N_B)
-        pp_handler.save_exg(exg_epochs, N_S, N_B)
 
         if 'raw_data' in locals(): raw_data._data = None 
         del raw_data

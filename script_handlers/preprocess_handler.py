@@ -111,8 +111,10 @@ class PreProcessingHandler:
     def set_reference(self, rawdata: mne.io.Raw) -> mne.io.Raw:
         # Excluding EXG channels so they are not used in the average computation
         rawdata.info['bads'].extend(self.exg_channels)
+        if self.config.DBG: print(f"Setting EEG Reference with excluded channels (BADs + EXG):\n{rawdata.info['bads']}\n")
         rawdata.set_eeg_reference(verbose=self.config.DBG)
         rawdata.info['bads'] = [ch for ch in rawdata.info['bads'] if ch not in self.exg_channels]
+        if self.config.DBG: print(f"Done with EEG Reference setting. Restored excluded channels (BADs):\n{rawdata.info['bads']}\n")
         return rawdata
 
     def interactive_inspection(self, rawdata: mne.io.Raw, subject, session):
@@ -195,7 +197,7 @@ class PreProcessingHandler:
         bads = rawdata.info['bads']
         np.save(file_name, {"annotations": annotations, "bads": bads})
 
-    def apply_configured_filtering(self, rawdata: mne.io.Raw):
+    def apply_configured_filtering(self, rawdata: mne.io.Raw) -> mne.io.Raw:
         if self.config.notch_bool:
             if self.config.DBG: print(f"\nApplying Notch filter at 50Hz and harmonics")
             rawdata = mne.io.Raw.notch_filter(rawdata, freqs=np.arange(50, 251, 50), verbose=False)
