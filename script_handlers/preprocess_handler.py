@@ -356,18 +356,18 @@ class PreProcessingHandler:
         file_name = self.get_ica_folder_and_file_name(subject, session, "_excluded_ica.fif")
         ica.save(file_name, overwrite=True, verbose=self.config.DBG)
 
-    def load_ica_solution(self, subject, session):
+    def load_ica_solution(self, subject, session) -> mne.preprocessing.ICA:
         file_name = self.get_ica_folder_and_file_name(subject, session, "_ica.fif")
         ica = mne.preprocessing.read_ica(file_name, verbose=self.config.DBG)
         return ica
     
-    def load_ica_solution_with_excludes(self, subject, session):
+    def load_ica_solution_with_excludes(self, subject, session) -> mne.preprocessing.ICA:
         file_name = self.get_ica_folder_and_file_name(subject, session, "_excluded_ica.fif")
         ica = mne.preprocessing.read_ica(file_name, verbose=self.config.DBG)
         return ica
     
 
-    def find_excluded_components_and_report(self, ica: mne.preprocessing.ICA, rawdata: mne.io.Raw, filtered_raw: mne.io.Raw, subject, session):
+    def find_excluded_components_and_report(self, ica: mne.preprocessing.ICA, rawdata: mne.io.Raw, filtered_raw: mne.io.Raw, subject, session) -> mne.preprocessing.ICA:
         # Create the report
         report = mne.Report(title=f'ICA_S{subject}_B{session}', verbose=self.config.DBG)
         
