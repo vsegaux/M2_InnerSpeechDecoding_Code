@@ -164,6 +164,12 @@ class ResultsHandler:
         patterns_filename = f"S{subject}_sensor_contrib_MNE_patterns.npy"
         path = Path(self.config.results_path) / patterns_filename
         np.save(path, patterns)
+    
+    def load_sensor_contrib_MNE(self, subject):
+        patterns_filename = f"S{subject}_sensor_contrib_MNE_patterns.npy"
+        path = Path(self.config.results_path) / patterns_filename
+        if self.config.DBG: print(f"\nLoading sensor contribution patterns from: {path}")
+        return np.load(path)
 
     def average_sensor_contrib(self, patterns_list, epochs_info, epoch_start_time):
         # patterns_list is a list of arrays with shape (n_sensors, n_times) for each subject
@@ -188,7 +194,7 @@ class ResultsHandler:
         
         # stats function report p_value for each cluster
         T_obs_, clusters, p_values, _ = spatio_temporal_cluster_1samp_test(
-            X, out_type='mask', n_permutations=2**12, n_jobs=-1, verbose=False)
+            X, out_type='mask', n_permutations=2**12, n_jobs=8, verbose=False)
         
         # format p_values to get same dimensionality as X
         p_values_ = np.ones_like(X[0]).T
@@ -197,6 +203,7 @@ class ResultsHandler:
 
         return np.squeeze(p_values_).T
     
+    # 
     def average_generalization(self, generalization_scores_list, epoch_times):
 
         chance = 1.0 / self.config.class_per_condition[self.config.test_condition]
@@ -204,94 +211,36 @@ class ResultsHandler:
 
         x_ticks_extent = epoch_times[[0, -1, 0, -1]]
 
-        # Plot mean effect size, and cluster corrected significant time points
-        fig, (ax_score, ax_pval) = plt.subplots(1, 2, figsize=[13, 4])
-        # im = ax_score.matshow(np.mean(generalization_scores_list, axis=0))
-        im = ax_score.imshow(
-            np.mean(generalization_scores_list, axis=0), 
-            # interpolation="lanczos", 
-            origin="lower", 
-            extent=x_ticks_extent,
-            aspect='auto'
-        )
-        ax_score.set_xlabel('Test time')
-        ax_score.set_ylabel('Train time')
-        ax_score.set_title('AUC')
-        # ax_score.set_xticks([])
-        plt.colorbar(im, ax=ax_score)
+        time_gen_avg_scores = np.mean(generalization_scores_list, axis=0)
 
-        # im = ax_pval.matshow(p_values < .05)
-        im = ax_pval.imshow(
-            p_values < .05, 
-            # interpolation="lanczos", 
-            origin="lower", 
+        # Plot mean effect size, and cluster corrected significant time points
+        fig, ax = plt.subplots(1, figsize=[12, 9])
+        im = ax.imshow(
+            time_gen_avg_scores,
+            interpolation="lanczos",
+            origin="lower",
             extent=x_ticks_extent,
-            aspect='auto'
+            cmap="PuBu",
+            vmin=chance,
+            vmax=np.max(time_gen_avg_scores)
         )
-        ax_pval.set_xlabel('Test time')
-        ax_pval.set_ylabel('Train time')
-        ax_pval.set_xticks([])
-        ax_pval.set_title('p_values < .05')
-        plt.colorbar(im, ax=ax_pval)
+        ax.set_xlabel('Test time')
+        ax.set_ylabel('Train time')
+        ax.set_title('Temporal Generalization Matrix - Group Average')
+        # ax.set_xticks([])
+        cbar = plt.colorbar(im, ax=ax)
+        cbar.set_label("Decoding accuracy (AUC)")
+
+        significant_mask = p_values < .05
+        ax.contour(epoch_times, epoch_times, significant_mask)
+
+        plt.tight_layout()
+
         # plt.show()
         # save figures
         ensure_dir(f"{self.config.results_path}/figures/")
         fig.savefig(
             fname=f"{self.config.results_path}/figures/GROUP_AVERAGE_generalization_matrix_with_p_value.png",
-            dpi=200, facecolor="white", transparent=False
-        )
-
-    def save_sensor_contrib_fig(self, scores, epochs, subject):
-        evoked_scores = mne.EvokedArray(
-            np.transpose(scores),
-            epochs.info,
-            tmin=epochs.times[0]
-        )
-
-        # defining the colorbar with clipping below chance_threshold
-        chance_threshold = 1.0 / self.config.class_per_condition[self.config.test_condition]
-        print(f"Min: {np.min(scores)}, Max: {np.max(scores)}")
-        vmin, vcenter, vmax = chance_threshold, (np.max(scores)+ chance_threshold)/2.0, np.max(scores)+0.01
-        norm = Normalize(vmin=vmin, vmax=vmax, clip=True)
-        # norm = TwoSlopeNorm(vmin=vmin, vcenter=vcenter, vmax=vmax)
-        # boundaries = list(np.linspace(chance_threshold, vmax, 50))
-        # print(boundaries)
-        # norm = BoundaryNorm(boundaries, ncolors=plt.get_cmap("PuBu").N, clip=True)
-
-        fig = evoked_scores.plot_topomap(
-            times=np.arange(0.5, 2.0, 0.100),
-            ch_type="eeg",
-            ncols=8,
-            nrows="auto",
-            #image_interp="nearest",
-            #contours=0,
-            scalings=dict(eeg=1),
-            #cmap="RdBu_r",
-            #cnorm = TwoSlopeNorm(
-            #    vmin=np.min(scores),
-            #    vcenter=0.5,
-            #    vmax=np.max(scores)
-            #),
-            colorbar=True,
-            show=False,
-            cmap="PuBu",
-            vlim=(0.5, np.max(scores)),
-            units="AUC",
-            cnorm=norm,
-            size=2,
-            res=128
-        )
-
-        # manually adjusting colorbar limits to remove gaps
-        cbar = fig.get_axes()[-1]
-        cbar.set_ylim(chance_threshold, vmax)
-        cbar.set_yticks(np.linspace(chance_threshold, 0.75, 7))
-        cbar.set_yticklabels([f"{tick:.2f}" for tick in np.linspace(chance_threshold, 0.75, 7)])
-
-        # saving the plot
-        ensure_dir(f"{self.config.results_path}/figures/")
-        fig.savefig(
-            fname=f"{self.config.results_path}/figures/S{subject}_sensors_contribution_to_decoding_norm.png",
             dpi=200, facecolor="white", transparent=False
         )
 
@@ -366,5 +315,60 @@ class ResultsHandler:
         ensure_dir(f"{self.config.results_path}/figures/")
         fig.savefig(
             fname=f"{self.config.results_path}/figures/{group_str if group_str is not None else f"S{subject}"}_generalization_matrix.png",
+            dpi=200, facecolor="white", transparent=False
+        )
+
+
+    def save_sensor_contrib_fig(self, scores, epochs, subject):
+        evoked_scores = mne.EvokedArray(
+            np.transpose(scores),
+            epochs.info,
+            tmin=epochs.times[0]
+        )
+
+        # defining the colorbar with clipping below chance_threshold
+        chance_threshold = 1.0 / self.config.class_per_condition[self.config.test_condition]
+        print(f"Min: {np.min(scores)}, Max: {np.max(scores)}")
+        vmin, vcenter, vmax = chance_threshold, (np.max(scores)+ chance_threshold)/2.0, np.max(scores)+0.01
+        norm = Normalize(vmin=vmin, vmax=vmax, clip=True)
+        # norm = TwoSlopeNorm(vmin=vmin, vcenter=vcenter, vmax=vmax)
+        # boundaries = list(np.linspace(chance_threshold, vmax, 50))
+        # print(boundaries)
+        # norm = BoundaryNorm(boundaries, ncolors=plt.get_cmap("PuBu").N, clip=True)
+
+        fig = evoked_scores.plot_topomap(
+            times=np.arange(0.5, 2.0, 0.100),
+            ch_type="eeg",
+            ncols=8,
+            nrows="auto",
+            #image_interp="nearest",
+            #contours=0,
+            scalings=dict(eeg=1),
+            #cmap="RdBu_r",
+            #cnorm = TwoSlopeNorm(
+            #    vmin=np.min(scores),
+            #    vcenter=0.5,
+            #    vmax=np.max(scores)
+            #),
+            colorbar=True,
+            show=False,
+            cmap="PuBu",
+            vlim=(0.5, np.max(scores)),
+            units="AUC",
+            cnorm=norm,
+            size=2,
+            res=128
+        )
+
+        # manually adjusting colorbar limits to remove gaps
+        cbar = fig.get_axes()[-1]
+        cbar.set_ylim(chance_threshold, vmax)
+        cbar.set_yticks(np.linspace(chance_threshold, 0.75, 7))
+        cbar.set_yticklabels([f"{tick:.2f}" for tick in np.linspace(chance_threshold, 0.75, 7)])
+
+        # saving the plot
+        ensure_dir(f"{self.config.results_path}/figures/")
+        fig.savefig(
+            fname=f"{self.config.results_path}/figures/S{subject}_sensors_contribution_to_decoding_norm.png",
             dpi=200, facecolor="white", transparent=False
         )
