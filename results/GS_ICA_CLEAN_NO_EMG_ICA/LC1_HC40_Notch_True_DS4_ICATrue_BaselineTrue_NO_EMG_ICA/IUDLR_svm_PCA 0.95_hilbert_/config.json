@@ -1,0 +1,19 @@
+{
+    "test_condition": "IUDLR",
+    "stim_onset": 0,
+    "stim_offset": 0.5,
+    "t_start": -0.5,
+    "t_end": 2.0,
+    "avg_n_trials": null,
+    "classifier_type": "svm",
+    "cv_folds": 4,
+    "pca_components": 0.95,
+    "hilbert": true,
+    "save_fig": true,
+    "data_path": "./ds003626",
+    "results_path": "results\\GS_ICA_CLEAN_NO_MEG_ICA\\LC1_HC40_Notch_True_DS4_ICATrue_BaselineTrue_NO_EMG_ICA\\IUDLR_svm_PCA 0.95_hilbert_",
+    "res_folder_name_base": "IUDLR_svm_PCA 0.95_hilbert_",
+    "data_type": "LC1_HC40_Notch_True_DS4_ICATrue_BaselineTrue_NO_EMG_ICA",
+    "eeg_layout": "biosemi128",
+    "DBG": false
+}

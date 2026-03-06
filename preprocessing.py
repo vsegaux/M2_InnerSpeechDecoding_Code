@@ -3,6 +3,8 @@ from script_handlers.preprocess_handler import PreProcessingHandler
 from tqdm import tqdm
 import argparse
 import gc
+from pathlib import Path
+import numpy as np
 
 parser = argparse.ArgumentParser()
 parser.add_argument("cfg_path", type=str)
@@ -41,6 +43,13 @@ for N_S in tqdm(cfg.subjects, desc="Subjects"):
 
         ready_to_apply_ica = pp_handler.load_ica_solution_with_excludes(N_S, N_B)
 
+        # exg_idx_file = pp_handler.get_ica_folder_and_file_name(N_S, N_B, f"mouth_excluded.npy")
+        # eMg_idx = np.load(exg_idx_file)
+        # print(f"\nICA exluded indices before removing EMG:\n{ready_to_apply_ica.exclude}")
+        # ready_to_apply_ica.exclude = [idx for idx in ready_to_apply_ica.exclude if idx not in eMg_idx]
+        # print(f"\nICA exluded indices after removing EMG:\n{ready_to_apply_ica.exclude}")
+
+
         if cfg.DBG: print(f"S{N_S}_B{N_B}: Excluding Independent Components: {ready_to_apply_ica.exclude}")
 
         raw_data = ready_to_apply_ica.apply(raw_data)
@@ -51,7 +60,7 @@ for N_S in tqdm(cfg.subjects, desc="Subjects"):
 
         raw_data = pp_handler.apply_configured_filtering(raw_data)
 
-        raw_data.plot(block=True, verbose=False, scalings={'eeg':150e-6})
+        # raw_data.plot(block=True, verbose=False, scalings={'eeg':150e-6})
 
         eeg_epochs = pp_handler.get_eeg_epochs(raw_data)
 

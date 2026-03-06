@@ -1,6 +1,5 @@
 # TODO
 
-- Check with Christelle for ICA flat components
 - Deepdive into Xie et al.
 
 - check le signal filtré/prèt à etre epoché! vérifier qu'il ait l'air ok (potentiellement retier/assouplir le reject sur certains sujets)
@@ -19,6 +18,9 @@
 08. Interpolates bad channels
 09. Create epochs from raw_clean_filtered (e.g., 1–40 Hz, etc) with reject_by_annotation=True
 10. Post-processes epochs, checks metadata, applies baseline (or not), etc
+
+## Naming
+_NO_EMG_ICA: Means EMG components from ICA were NOT TAKEN INTO ACCOUNT ie ARE INCLUDED!
 
 # Data
 ## Raw data location
