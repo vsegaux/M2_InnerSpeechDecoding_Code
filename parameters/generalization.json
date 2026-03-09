@@ -1,19 +1,19 @@
 {
     "subjects": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
     "sessions": [1, 2, 3],
-    "test_condition": "PUD",
+    "test_condition": "PUDLR",
     "stim_onset": 0,
     "stim_offset": 0.5,
     "t_start": -0.5,
     "t_end": 2.0,
     "classifier_type": "logistic",
-    "cv_folds": 2,
+    "cv_folds": 4,
     "pca_components": null,
     "hilbert": true,
-    "avg_n_trials": null,
+    "avg_n_trials": 5,
     "save_fig": true,
     "data_path": "./ds003626",
-    "data_type": "LC0.1_HC40_Notch_True_DS4_ICATrue_BaselineTrue",
+    "data_type": "LC1_HC40_Notch_True_DS4_ICATrue_BaselineTrue",
     "results_path": "./results/generalization",
     "DBG": false
 }

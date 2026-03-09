@@ -149,7 +149,9 @@ class ResultsHandler:
         )
         self._save_sensor_contrib_MNE(patterns,evoked_figure, subject)
 
-        return evoked_figure, patterns
+        plt.close(evoked_figure)
+
+        return patterns
     
     def _save_sensor_contrib_MNE(self,patterns, fig, subject):
         save_dir = Path(self.config.results_path) / "figures"
@@ -184,6 +186,7 @@ class ResultsHandler:
             times=np.arange(0.5, 2.00, 0.200), title="Average patterns", show=False, **joint_kwargs
         )
         self._save_sensor_contrib_MNE(avg_patterns, avg_fig, "AVERAGE")
+        plt.close(avg_fig)
 
     def stats(self, X):
         # https://github.com/kingjr/decod_unseen_maintenance/blob/master/notebook/method_statistics.ipynb
@@ -318,6 +321,8 @@ class ResultsHandler:
             dpi=200, facecolor="white", transparent=False
         )
 
+        plt.close(fig)
+
 
     def save_sensor_contrib_fig(self, scores, epochs, subject):
         evoked_scores = mne.EvokedArray(
@@ -372,3 +377,5 @@ class ResultsHandler:
             fname=f"{self.config.results_path}/figures/S{subject}_sensors_contribution_to_decoding_norm.png",
             dpi=200, facecolor="white", transparent=False
         )
+
+        plt.close(fig)
