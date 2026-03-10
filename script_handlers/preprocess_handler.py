@@ -208,6 +208,15 @@ class PreProcessingHandler:
 
         return rawdata
 
+    def filter_emg(self, rawdata: mne.io.Raw) -> mne.io.Raw:
+        if self.config.DBG: print(f"\nApplying Notch filter at 50Hz and harmonics")
+        rawdata = mne.io.Raw.notch_filter(rawdata, picks=self.Mouth_channels, freqs=np.arange(50, 101, 50), verbose=False)
+
+        if self.config.DBG: print(f"\nApplying configured filter at LC 15.0Hz and HC 70.0Hz")
+        rawdata.filter(7.0, 70.0, picks=self.Mouth_channels, verbose=False)
+
+        return rawdata
+
     def get_baseline_epochs(self, rawdata: mne.io.Raw) -> mne.Epochs:
         event_array = rawdata.event
         t_baseline = (
@@ -255,12 +264,12 @@ class PreProcessingHandler:
             verbose=self.config.DBG
         )
     
-    def get_exg_epochs(self, rawdata: mne.io.Raw) -> mne.Epochs:
+    def get_emg_epochs(self, rawdata: mne.io.Raw) -> mne.Epochs:
         picks_eog = mne.pick_types(
             rawdata.info,
             eeg=False,
             stim=False,
-            include=self.exg_channels,
+            include=self.Mouth_channels,
         )
         return mne.Epochs(
             rawdata,
@@ -549,6 +558,11 @@ class PreProcessingHandler:
         file_name = self.handle_folder_and_file_name(subject, session, "_exg-epo.fif")
         if self.config.DBG: print(f"Saing exg epochs at {file_name}")
         exg_epochs.save(file_name, fmt="double", split_size="2GB", overwrite=True)
+
+    def load_exg(self, subject, session) -> mne.Epochs:
+        file_name = self.handle_folder_and_file_name(subject, session, "_exg-epo.fif")
+        if self.config.DBG: print(f"Loading exg epochs from {file_name}")
+        return mne.read_epochs(file_name, preload=True, verbose="WARNING")
 
     def adhoc_fixes(self):
         if 3 in self.config.subjects: adhoc_subject_3(root_dir=self.config.save_dir)

@@ -39,7 +39,7 @@ class EEGDataLoader:
             elif type == "EMG":
                 epochs = mne.read_epochs(f"{path_prefix}_exg-epo.fif", verbose="ERROR")
                 # Keeping only mouth related channels
-                epochs.info["bads"] = ["EXG1", "EXG2", "EXG3", "EXG4", "EXG5", "EXG6"] # Removing reference and eye-related channels
+                # epochs.info["bads"] = ["EXG1", "EXG2", "EXG3", "EXG4", "EXG5", "EXG6"] # Removing reference and eye-related channels
             try:
                 events = pd.read_csv(f"{path_prefix}_events.dat").to_numpy()
             except Exception:
