@@ -216,6 +216,12 @@ class ResultsHandler:
 
         time_gen_avg_scores = np.mean(generalization_scores_list, axis=0)
 
+        acc_min, acc_max = np.min(time_gen_avg_scores), np.max(time_gen_avg_scores)
+        if self.config.DBG: print("Scores min and max:", acc_min, acc_max)
+        max_range = max(np.abs(acc_min - chance), np.abs(acc_max - chance))
+        
+        clim = (chance - max_range, chance + max_range)
+
         # Plot mean effect size, and cluster corrected significant time points
         fig, ax = plt.subplots(1, figsize=[12, 9])
         im = ax.imshow(
@@ -223,9 +229,9 @@ class ResultsHandler:
             interpolation="lanczos",
             origin="lower",
             extent=x_ticks_extent,
-            cmap="PuBu",
-            vmin=chance,
-            vmax=np.max(time_gen_avg_scores)
+            cmap="RdBu_r",
+            vmin=clim[0],
+            vmax=clim[1]
         )
         ax.set_xlabel('Test time')
         ax.set_ylabel('Train time')
@@ -283,12 +289,9 @@ class ResultsHandler:
             interpolation="lanczos",
             origin="lower",
             extent=x_ticks_extent,
-            #cmap="RdBu_r",
-            #vmin=np.min(clim),
-            #vmax=np.max(clim)
-            cmap="PuBu",
-            vmin=chance_level,
-            vmax=np.max(time_gen_avg_scores)
+            cmap="RdBu_r",
+            vmin=clim[0],
+            vmax=clim[1]
             )
         
 
@@ -357,7 +360,7 @@ class ResultsHandler:
             #),
             colorbar=True,
             show=False,
-            cmap="PuBu",
+            cmap="RdBu_r",
             vlim=(0.5, np.max(scores)),
             units="AUC",
             cnorm=norm,
