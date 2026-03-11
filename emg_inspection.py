@@ -21,14 +21,13 @@ pp_handler = PreProcessingHandler(cfg)
 dat_cfg = Configuration.from_json("./parameters/emg.json")
 data_handler = EEGDataLoader(dat_cfg)
 
-baseline = (-0.5, 0.0)  # s
+baseline = (0.0, 0.2)  # s
 search_window = (0.3, 2.0)  # s
-channel = "EXG7"  # or "EXG8"
 min_duration_ms = 25
 
 MIN_THRESHOLD = 1e-10
 threshold_sd = 3.0
-PEAK_RATIO = 0.15
+PEAK_RATIO = 0.12
 
 baseline_burst_sd = 5.0
 baseline_burst_peak_ratio = 0.50
@@ -124,7 +123,6 @@ def plot_emg_detection_qc(
     epochs,
     results_df,
     processed_emg,
-    emg_channel,
     picks=None,
     acoustic_onsets=None,
     n_cols=4,
@@ -134,7 +132,7 @@ def plot_emg_detection_qc(
     Plot raw EMG + processed EMG envelope + detected onset for selected epochs.
     """
     times = epochs.times
-    raw = epochs.get_data()[:, 0 if emg_channel == "EXG7" else 1, :]
+    # raw = epochs.get_data()[:, 0 if emg_channel == "EXG7" else 1, :]
 
     # print(f"Raw shape: {raw.shape} | Processed shape: {processed_emg.shape}")
     # _plot_emg_signal(processed_emg, f'EMG Envelope (Channel {emg_channel})')
@@ -229,12 +227,14 @@ for N_S in cfg.subjects:
 
     # emg_epochs.plot(block=True, scalings={'eeg':500e-6})
 
-    emg = emg_epochs.get_data()[:, 0 if channel == "EXG7" else 1, :]
+    emg_7 = emg_epochs.get_data()[:, 0, :]
+    emg_8 = emg_epochs.get_data()[:, 1, :]
+    emg = emg_7 - emg_8
     # emg data shape: (n_epochs, n_times)
 
     print(f"\nSubject {N_S} | EMG shape: {emg.shape}")
     # plot the raw EMG signal for the first 5 epochs
-    # _plot_emg_signal(emg, times, f'Subject {N_S} - Raw EMG Signal (Channel {channel})')
+    # _plot_emg_signal(emg, times, f'Subject {N_S} - Raw EMG Signal')
 
     emg_proc = _tkeo(emg)
     emg_proc = np.abs(emg_proc)  # keep non-negative energy
@@ -243,15 +243,14 @@ for N_S in cfg.subjects:
 
     print(f"Epochs times: {times[0]:.2f} to {times[-1]:.2f} seconds | Sampling frequency: {sfreq:.1f} Hz")
 
-    # _plot_emg_signal(emg_proc, times, f'Subject {N_S} - Processed EMG Signal (Channel {channel})')
+    # _plot_emg_signal(emg_proc, times, f'Subject {N_S} - Processed EMG Signal (TKEO)')
 
     rms_window_ms = 50 # window for smoothing
     rms_window_samples = max(1, int(round(rms_window_ms * sfreq / 1000.0)))
     # emg_proc = _moving_rms(emg_proc, rms_window_samples)
     emg_proc = _moving_average(emg_proc, rms_window_samples)
 
-    # _plot_emg_signal(emg_proc, times, f'Subject {N_S} - EMG Envelope (Channel {channel})')
-    # _plot_emg_signal(emg_proc_rms, times, f'Subject {N_S} - EMG Envelope (Channel {channel})')
+    # _plot_emg_signal(emg_proc, times, f'Subject {N_S} - EMG Envelope')
 
     print(f"Envelope shape: {emg_proc.shape} | RMS window: {rms_window_ms} ms ({rms_window_samples} samples)")
 
@@ -398,10 +397,9 @@ for N_S in cfg.subjects:
     results_df.to_csv(f"results/EMG_ONSETS/emg_onset_detection_subj{N_S}.csv", index=False)
 
 
-    # plot_emg_detection_qc(
-    #     epochs=emg_epochs,
-    #     results_df=results_df,
-    #     emg_channel=channel,
-    #     processed_emg=emg_proc,
-    #     acoustic_onsets=acoustic_onsets if "acoustic_onsets" in locals() else None,
-    # )
+    plot_emg_detection_qc(
+        epochs=emg_epochs,
+        results_df=results_df,
+        processed_emg=emg_proc,
+        acoustic_onsets=acoustic_onsets if "acoustic_onsets" in locals() else None,
+    )
