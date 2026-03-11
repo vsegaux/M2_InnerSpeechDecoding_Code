@@ -22,7 +22,7 @@ dat_cfg = Configuration.from_json("./parameters/emg.json")
 data_handler = EEGDataLoader(dat_cfg)
 
 baseline = (0.0, 0.2)  # s
-search_window = (0.3, 2.0)  # s
+search_window = (0.3, 1.2)  # s
 min_duration_ms = 25
 
 MIN_THRESHOLD = 1e-10
@@ -178,7 +178,7 @@ def plot_emg_detection_qc(
 
         thr = results_df.loc[ei, "detection_threshold"]
         ax.axhline(thr, linestyle="--", alpha=0.8, color='red', label="threshold")
-        print(f"Epoch {ei} | Threshold: {thr:.2e}")
+        # print(f"Epoch {ei} | Threshold: {thr:.2e}")
         ax.text(times[0], thr, f"{thr:.2e}", color='red', fontsize=12, verticalalignment='bottom')
 
         onset = results_df.loc[ei, "emg_onset_time"]
@@ -232,16 +232,16 @@ for N_S in cfg.subjects:
     emg = emg_7 - emg_8
     # emg data shape: (n_epochs, n_times)
 
-    print(f"\nSubject {N_S} | EMG shape: {emg.shape}")
+    # print(f"\nSubject {N_S} | EMG shape: {emg.shape}")
     # plot the raw EMG signal for the first 5 epochs
     # _plot_emg_signal(emg, times, f'Subject {N_S} - Raw EMG Signal')
 
     emg_proc = _tkeo(emg)
     emg_proc = np.abs(emg_proc)  # keep non-negative energy
 
-    print(f"After TKEO processing | EMG shape: {emg_proc.shape}")
+    # print(f"After TKEO processing | EMG shape: {emg_proc.shape}")
 
-    print(f"Epochs times: {times[0]:.2f} to {times[-1]:.2f} seconds | Sampling frequency: {sfreq:.1f} Hz")
+    # print(f"Epochs times: {times[0]:.2f} to {times[-1]:.2f} seconds | Sampling frequency: {sfreq:.1f} Hz")
 
     # _plot_emg_signal(emg_proc, times, f'Subject {N_S} - Processed EMG Signal (TKEO)')
 
@@ -252,7 +252,7 @@ for N_S in cfg.subjects:
 
     # _plot_emg_signal(emg_proc, times, f'Subject {N_S} - EMG Envelope')
 
-    print(f"Envelope shape: {emg_proc.shape} | RMS window: {rms_window_ms} ms ({rms_window_samples} samples)")
+    # print(f"Envelope shape: {emg_proc.shape} | RMS window: {rms_window_ms} ms ({rms_window_samples} samples)")
 
     # input()
 
@@ -305,7 +305,7 @@ for N_S in cfg.subjects:
         # threshold = peak_threshold
 
         # Threshold debug:
-        print(f"Epoch {ei} | Calculated threshold: {calculated_threshold:.2e} | Peak threshold: {peak_threshold:.2e} | Final threshold: {threshold:.2e}")
+        # print(f"Epoch {ei} | Calculated threshold: {calculated_threshold:.2e} | Peak threshold: {peak_threshold:.2e} | Final threshold: {threshold:.2e}")
 
         # Baseline burst check
         # baseline_burst = bool(np.any(x_base > (base_mean + baseline_burst_sd * base_sd)))
@@ -328,6 +328,7 @@ for N_S in cfg.subjects:
             #     "reason": "baseline_burst",
             # })
             # continue
+            print(f"Epoch {ei} | Baseline burst detected. Using peak-based threshold: {threshold:.2e}")
 
         # Search window for this epoch
         s_mask = s_mask_global.copy()
@@ -350,6 +351,7 @@ for N_S in cfg.subjects:
                 "status": "failed",
                 "reason": "empty_search_window",
             })
+            print(f"Epoch {ei} | No samples in search window after masking. Marking as failed.")
             continue
 
         above = x[s_idx] > threshold
@@ -369,6 +371,7 @@ for N_S in cfg.subjects:
                 "status": "failed",
                 "reason": "no_sustained_threshold_crossing",
             })
+            print(f"Epoch {ei} | No sustained threshold crossing found. Marking as failed.")
             continue
 
         onset_sample = int(s_idx[start_local])
@@ -396,10 +399,27 @@ for N_S in cfg.subjects:
 
     results_df.to_csv(f"results/EMG_ONSETS/emg_onset_detection_subj{N_S}.csv", index=False)
 
+    # Getting failed epochs for QC plotting
+    if n_fail > 0:
+        failed_epochs = results_df[results_df["status"] != "ok"]["epoch_idx"].tolist()
 
-    plot_emg_detection_qc(
-        epochs=emg_epochs,
-        results_df=results_df,
-        processed_emg=emg_proc,
-        acoustic_onsets=acoustic_onsets if "acoustic_onsets" in locals() else None,
-    )
+        # Averaging the 5 closest epochs onsets to compute the failed epochs onsets
+        for idx in failed_epochs:
+            if np.isnan(results_df.loc[idx, "emg_onset_time"]):
+                successful_epochs = results_df[results_df["status"] == "ok"]
+                if not successful_epochs.empty:
+                    closest_epochs = successful_epochs.iloc[(successful_epochs["epoch_idx"] - idx).abs().argsort()[:5]]
+                    avg_onset_time = closest_epochs["emg_onset_time"].mean()
+                    results_df.loc[idx, "emg_onset_time"] = avg_onset_time
+                    print(f"Epoch {idx} | Failed epoch onset time set to average of closest successful epochs: {avg_onset_time:.2f} s")
+                else:
+                    print(f"Epoch {idx} | No successful epochs available to estimate onset time.")
+
+
+        plot_emg_detection_qc(
+            epochs=emg_epochs,
+            results_df=results_df,
+            picks=failed_epochs,
+            processed_emg=emg_proc,
+            acoustic_onsets=acoustic_onsets if "acoustic_onsets" in locals() else None,
+        )
