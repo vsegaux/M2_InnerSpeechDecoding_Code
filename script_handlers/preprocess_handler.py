@@ -281,6 +281,7 @@ class PreProcessingHandler:
             preload=True,
             detrend=0,
             decim=self.config.ds_rate,
+            baseline=((None, 0) if self.config.baseline_bool else None),
             verbose=self.config.DBG
         )
     
@@ -554,14 +555,19 @@ class PreProcessingHandler:
         if self.config.DBG: print(f"Saing eeg epochs at {file_name}")
         eeg_epochs.save(file_name, fmt="double", split_size="2GB", overwrite=True)
 
-    def save_exg(self, exg_epochs: mne.Epochs, subject, session):
-        file_name = self.handle_folder_and_file_name(subject, session, "_exg-epo.fif")
-        if self.config.DBG: print(f"Saing exg epochs at {file_name}")
-        exg_epochs.save(file_name, fmt="double", split_size="2GB", overwrite=True)
+    def save_emg(self, emg_epochs: mne.Epochs, subject, session):
+        file_name = self.handle_folder_and_file_name(subject, session, "_emg-epo.fif")
+        if self.config.DBG: print(f"Saing emg epochs at {file_name}")
+        emg_epochs.save(file_name, fmt="double", split_size="2GB", overwrite=True)
 
-    def load_exg(self, subject, session) -> mne.Epochs:
-        file_name = self.handle_folder_and_file_name(subject, session, "_exg-epo.fif")
-        if self.config.DBG: print(f"Loading exg epochs from {file_name}")
+    def load_emg(self, subject, session) -> mne.Epochs:
+        file_name = self.handle_folder_and_file_name(subject, session, "_emg-epo.fif")
+        if self.config.DBG: print(f"Loading emg epochs from {file_name}")
+        return mne.read_epochs(file_name, preload=True, verbose="WARNING")
+    
+    def load_eeg(self, subject, session) -> mne.Epochs:
+        file_name = self.handle_folder_and_file_name(subject, session, "_eeg-epo.fif")
+        if self.config.DBG: print(f"Loading eeg epochs from {file_name}")
         return mne.read_epochs(file_name, preload=True, verbose="WARNING")
 
     def adhoc_fixes(self):

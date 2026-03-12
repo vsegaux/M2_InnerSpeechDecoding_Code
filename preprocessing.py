@@ -27,16 +27,18 @@ for N_S in tqdm(cfg.subjects, desc="Subjects"):
 
         raw_data, events = pp_handler.correct_events_and_apply_montage(raw_data, N_S, N_B)
 
-        # Fetching EXG epochs before removing artefacts (to keep EMG intact)
-        exg_epochs = pp_handler.get_exg_epochs(raw_data)
-        pp_handler.save_exg(exg_epochs, N_S, N_B)
-
-        if 'exg_epochs' in locals(): exg_epochs._data = None 
-        del exg_epochs
+        # Previously saving EMG channels here.
+        # But we are now annotating them with bad periods so they keep aligned with the EEG data.
 
         annotations, bads = pp_handler.get_annotattions_and_bads(N_S, N_B)
 
         raw_data = pp_handler.append_annotations_and_bad_channels(raw_data, annotations, bads)
+
+        emg_epochs = pp_handler.get_emg_epochs(raw_data)
+        pp_handler.save_emg(emg_epochs, N_S, N_B)
+
+        if 'emg_epochs' in locals(): emg_epochs._data = None 
+        del emg_epochs
 
         del annotations, bads
         gc.collect()
