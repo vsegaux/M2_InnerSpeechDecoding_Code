@@ -397,8 +397,6 @@ for N_S in cfg.subjects:
     n_fail = int((results_df["status"] != "ok").sum())
     print(f"Detected EMG onsets in {n_ok}/{n_epochs} epochs ({n_fail} failures).")
 
-    results_df.to_csv(f"results/EMG_ONSETS/emg_onset_detection_subj{N_S}.csv", index=False)
-
     # Getting failed epochs for QC plotting
     if n_fail > 0:
         failed_epochs = results_df[results_df["status"] != "ok"]["epoch_idx"].tolist()
@@ -416,10 +414,12 @@ for N_S in cfg.subjects:
                     print(f"Epoch {idx} | No successful epochs available to estimate onset time.")
 
 
-        plot_emg_detection_qc(
-            epochs=emg_epochs,
-            results_df=results_df,
-            picks=failed_epochs,
-            processed_emg=emg_proc,
-            acoustic_onsets=acoustic_onsets if "acoustic_onsets" in locals() else None,
-        )
+        # plot_emg_detection_qc(
+        #     epochs=emg_epochs,
+        #     results_df=results_df,
+        #     picks=failed_epochs,
+        #     processed_emg=emg_proc,
+        #     acoustic_onsets=acoustic_onsets if "acoustic_onsets" in locals() else None,
+        # )
+    
+    results_df.to_csv(f"results/EMG_ONSETS/emg_onset_detection_subj{N_S}.csv", index=False)
