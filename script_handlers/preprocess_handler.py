@@ -271,6 +271,9 @@ class PreProcessingHandler:
             stim=False,
             include=self.Mouth_channels,
         )
+
+        rawdata = self.filter_emg(rawdata)
+
         return mne.Epochs(
             rawdata,
             rawdata.event,
