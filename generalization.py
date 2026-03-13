@@ -13,14 +13,15 @@ def sensor_contribution(cfg: Configuration):
     results_class = ResultsHandler(cfg)
 
     all_patterns = []
+    all_angles = []
     epochs_info = None
-    epoch_start_time = None
+    epochs_times = None
 
     for subject in tqdm(cfg.subjects, desc=f"Subject loop", leave=False):
         epochs = data_loader.load_subject_epochs(subject, type="EEG")
         if epochs_info is None:
             epochs_info = epochs.info
-            epoch_start_time = epochs.times[0]
+            epochs_times = epochs.times
 
         # cosmomvpa-style
         ajd_sensors_contrib_scores = analysis_class.get_adjacent_sensors_scores(epochs, subject)
@@ -28,14 +29,17 @@ def sensor_contribution(cfg: Configuration):
 
         # MNE-Style
         fitted_time_decod = analysis_class.fit_decoding_model(epochs, subject)
-        patterns = results_class.get_sensor_contrib(fitted_time_decod, epochs, subject)
+        patterns = results_class.get_sensor_contrib(fitted_time_decod, epochs, subject, force_recompute=False)
+        rot_angles = results_class.get_rotation_angle_matrix(patterns, epochs_times, subject)
         all_patterns.append(patterns)
+        all_angles.append(rot_angles)
 
         del epochs
         del fitted_time_decod
         gc.collect()
 
-    results_class.average_sensor_contrib(all_patterns, epochs_info, epoch_start_time)
+    results_class.average_rotation_angles(all_angles, epochs_times)
+    results_class.average_sensor_contrib(all_patterns, epochs_info, epochs_times[0])
     del all_patterns
     del data_loader
     del analysis_class

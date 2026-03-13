@@ -12,6 +12,7 @@ import mne
 from mne.decoding import get_coef
 from scipy.ndimage import gaussian_filter
 from mne.stats import spatio_temporal_cluster_1samp_test
+from scipy.spatial.distance import cosine
 
 class ResultsHandler:
     def __init__(self, config: Configuration):
@@ -125,13 +126,14 @@ class ResultsHandler:
         "AUC_SNR_aucAbove_on_BaselineAucAbove": auc_snr_2,
     }
 
-    def get_sensor_contrib(self, fitted_time_decoder, epochs, subject):
+    def get_sensor_contrib(self, fitted_time_decoder, epochs, subject, force_recompute=False):
         
-        try:
-            if self.config.DBG: print(f"\nTrying to load existing sensor contribution patterns for Subject {subject}...")
-            return self._load_sensor_contrib_MNE(subject)
-        except FileNotFoundError:
-            if self.config.DBG: print(f"No existing sensor contribution patterns found for Subject {subject}. Computing new ones...")
+        if not force_recompute:
+            try:
+                if self.config.DBG: print(f"\nTrying to load existing sensor contribution patterns for Subject {subject}...")
+                return self._load_sensor_contrib_MNE(subject)
+            except FileNotFoundError:
+                if self.config.DBG: print(f"No existing sensor contribution patterns found for Subject {subject}. Computing new ones...")
 
         # https://mne.tools/stable/auto_tutorials/machine-learning/50_decoding.html
         multi_class = False if self.config.class_per_condition[self.config.test_condition] == 2 else True
@@ -180,6 +182,27 @@ class ResultsHandler:
         if self.config.DBG: print(f"\nLoading sensor contribution patterns from: {path}")
         return np.load(path)
 
+    def average_rotation_angles(self, angles_list, times):
+        stacked_angles = np.stack(angles_list, axis=0) # (n_subjects, n_times, n_times)
+        avg_angles = np.mean(stacked_angles, axis=0) # (n_times, n_times)
+
+        x_ticks_extent = times[[0, -1, 0, -1]]
+        fig, ax = plt.subplots(1, figsize=[12, 9])
+        im = ax.imshow(
+            avg_angles,
+            interpolation="lanczos",
+            origin="lower",
+            extent=x_ticks_extent,
+        )
+        ax.set_xlabel("Time 2 (s)")
+        ax.set_ylabel("Time 1 (s)")
+        ax.set_title("Average Rotation Angle Matrix", fontweight="bold")
+        cbar = plt.colorbar(im, ax=ax)
+        cbar.set_label("Rotation angle (degrees)")
+        plt.tight_layout()
+        self._save_rotation_angles(fig, "AVERAGE")
+        plt.close(fig)
+
     def average_sensor_contrib(self, patterns_list, epochs_info, epoch_start_time):
         # patterns_list is a list of arrays with shape (n_sensors, n_times) for each subject
         # we want to average across subjects to get a single array of shape (n_sensors, n_times)
@@ -190,7 +213,7 @@ class ResultsHandler:
         evoked_avg = mne.EvokedArray(avg_patterns, epochs_info, tmin=epoch_start_time)
         joint_kwargs = dict(ts_args=dict(time_unit="s"), topomap_args=dict(nrows=2, time_unit="s"))
         avg_fig = evoked_avg.plot_joint(
-            times=np.arange(0.5, 2.00, 0.200), title="Average patterns", show=False, **joint_kwargs
+            times=np.arange(0.4, 1.00, 0.100), title="Average patterns", show=False, **joint_kwargs
         )
         self._save_sensor_contrib_MNE(avg_patterns, avg_fig, "AVERAGE")
         plt.close(avg_fig)
@@ -213,7 +236,68 @@ class ResultsHandler:
 
         return np.squeeze(p_values_).T
     
-    # 
+    def get_rotation_angle_matrix(self, patterns, times, subject):
+        # Credits: https://github.com/TheNeuromancer/CoefficientGeometry/blob/main/standalone_functions.py L168
+        # """
+        # Compute cosine distance between each pair of patterns,
+        # Parameters:
+        # - patterns: array of shape (n_sensors, n_times)
+        # Returns:
+        # - angle_matrix: rotation angles between each pair of patterns
+        # """
+
+        # Setting patterns shape to (n_times, n_sensors), since computed patterns are (n_sensors, n_times) initially
+        patterns = patterns.T
+
+        if patterns.ndim == 2:
+            n_times, n_sensors = patterns.shape
+            n_classes = 2
+        else:
+            raise ValueError("patterns with more than 2 dimensions not supported yet.")
+
+        angle_matrix = np.zeros((n_times, n_times))
+        for t1 in range(n_times):
+            w1 = patterns[t1]
+            for t2 in range(n_times):
+                w2 = patterns[t2]           
+                cos_dist = cosine(w1, w2)
+                angle = np.arccos(1 - cos_dist)
+                angle_matrix[t1, t2] = np.degrees(angle)
+
+        # plotting the angle matrix
+        x_ticks_extent = times[[0, -1, 0, -1]]
+        fig, ax = plt.subplots(1, figsize=[12, 9])
+        im = ax.imshow(
+            angle_matrix,
+            interpolation="lanczos",
+            origin="lower",
+            extent=x_ticks_extent,
+        )
+        ax.axhline(self.config.stim_onset, color="k")
+        ax.axvline(self.config.stim_onset, color="k")
+        ax.axhline(self.config.stim_offset, color="k")
+        ax.axvline(self.config.stim_offset, color="k")
+        ax.set_xlabel("Time 2 (s)")
+        ax.set_ylabel("Time 1 (s)")
+        ax.set_title("Rotation Angle Matrix", fontweight="bold")
+        cbar = plt.colorbar(im, ax=ax)
+        cbar.set_label("Rotation angle (degrees)")
+        plt.tight_layout()
+        self._save_rotation_angles(fig, subject)
+        plt.close(fig)
+
+        return angle_matrix
+    
+    def _save_rotation_angles(self, fig, subject):
+        save_dir = Path(self.config.results_path) / "figures"
+        ensure_dir(save_dir)
+        
+        filename = f"S{subject}_rotation_angles.png"
+        path = save_dir / filename
+        
+        if self.config.DBG: print(f"\nSaving figure to: {path}")
+        fig.savefig(path, dpi=200)
+
     def average_generalization(self, generalization_scores_list, epoch_times):
 
         chance = 1.0 / self.config.class_per_condition[self.config.test_condition]
@@ -256,7 +340,7 @@ class ResultsHandler:
         # save figures
         ensure_dir(f"{self.config.results_path}/figures/")
         fig.savefig(
-            fname=f"{self.config.results_path}/figures/GROUP_AVERAGE_generalization_matrix_with_p_value.png",
+            fname=f"{self.config.results_path}/figures/SAVERAGE_generalization_matrix_with_p_value.png",
             dpi=200, facecolor="white", transparent=False
         )
 

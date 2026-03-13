@@ -128,6 +128,7 @@ class AnalysisHandler:
         )
     
     def _load_sliding_estimator(self, subject_id):
+        if self.config.DBG: print(f"\nLoading sliding estimator from: {self.config.results_path}/S{subject_id}_sliding_estimator.npy")
         return np.load(f"{self.config.results_path}/S{subject_id}_sliding_estimator.npy", allow_pickle=True).item()
 
     def format_results(self, scores, times, subject_id):

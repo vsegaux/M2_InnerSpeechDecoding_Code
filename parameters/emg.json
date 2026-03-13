@@ -13,7 +13,7 @@
     "avg_n_trials": null,
     "save_fig": true,
     "data_path": "./ds003626",
-    "data_type": "LC7_HC70_Notch_True_DS4_ICATrue_BaselineTrue",
-    "results_path": "./results/EMG_ONSETS",
+    "data_type": "LC1_HC40_Notch_True_DS4_ICATrue_BaselineTrue_NO_EMG_ICA",
+    "results_path": "./ds003626/derivatives/EMG_ONSETS",
     "DBG": false
 }
