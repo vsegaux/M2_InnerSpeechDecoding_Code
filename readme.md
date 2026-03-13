@@ -5,10 +5,6 @@ LUNDI 16/03 14H
 
 - M-CCA pour aligner les participants entre eux (Overt d'abord)
 
-- Overt:
-    - Accuracy mais aussi similarité entre les patterns (CF article/code depuis discord)    
-    - https://github.com/TheNeuromancer/CoefficientGeometry/blob/main/standalone_functions.py -> L168
-    - Sauvegarder les patterns en plus des scores -> Check le papier pour savoir le format/les données qu'il faut avoir
 - Inner:
     - Decoding en Tfreq
     - Se limiter à certains capteurs (à définir/justifier)
@@ -18,7 +14,6 @@ LUNDI 16/03 14H
 - Deepdive into Xie et al.
 
 - check le signal filtré/prèt à etre epoché! vérifier qu'il ait l'air ok (potentiellement retier/assouplir le reject sur certains sujets)
-- Utiliser les epochs RAW EMG si on veut classifier en se basant dessus! -> Avoir une pipeline qui ne les filtre pas-> Permet de décoder sur les periodes de mouvement (overt)
 
 # PreProcessing pipeline
 ## Step description
