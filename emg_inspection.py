@@ -93,6 +93,7 @@ def _plot_data_signal(data, times, cfg, title, num_epochs=5):
 
 def plot_emg_detection_qc(
     epochs,
+    subject,
     results_df,
     processed_emg,
     picks=None,
@@ -107,6 +108,11 @@ def plot_emg_detection_qc(
     if picks is None:
         ok_idx = results_df.index[results_df["status"] == "ok"].to_numpy()
         fail_idx = results_df.index[results_df["status"] != "ok"].to_numpy()
+        # randomly select up to nb_picks from each category
+        ok_idx = ok_idx.copy()
+        fail_idx = fail_idx.copy()  
+        np.random.shuffle(ok_idx)
+        np.random.shuffle(fail_idx)
         picks = np.concatenate([ok_idx[:nb_picks], fail_idx[:nb_picks]])[:2*nb_picks]
 
     picks = np.asarray(picks)
@@ -139,8 +145,8 @@ def plot_emg_detection_qc(
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="upper right")
     fig.tight_layout()
-    plt.show()
-
+    # plt.show()
+    fig.savefig(f"ds003626/derivatives/EMG_ONSETS/S{subject}_emg_onset_detection.png", dpi=300, bbox_inches='tight')
 
 def _TKEO_and_moving_average(emg_epochs, cfg):
         sfreq = emg_epochs.info['sfreq']
@@ -323,12 +329,13 @@ def process_emg_epochs(data_handler: EEGDataLoader, cfg: Configuration):
                         print(f"Epoch {idx} | No successful epochs available to estimate onset time.")
 
 
-        # plot_emg_detection_qc(
-        #     epochs=emg_epochs,
-        #     results_df=results_df,
-        #     # picks=failed_epochs,
-        #     processed_emg=emg_proc_synced,
-        # )
+        plot_emg_detection_qc(
+            epochs=emg_epochs,
+            results_df=results_df,
+            # picks=failed_epochs,
+            processed_emg=emg_proc_synced,
+            subject=N_S
+        )
         
         results_df.to_csv(f"ds003626/derivatives/EMG_ONSETS/emg_onset_detection_subj{N_S}.csv", index=False)
 
