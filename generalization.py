@@ -66,6 +66,10 @@ def generalization(cfg: Configuration):
 
         results_class.plot_TGM(subject, generalization_scores, epochs)
 
+        if 'epochs' in locals(): epochs._data = None 
+        del epochs
+        gc.collect()
+
     results_class.average_generalization(all_generalization_scores, epoch_times)
 
 

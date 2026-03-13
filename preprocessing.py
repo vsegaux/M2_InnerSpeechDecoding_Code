@@ -45,16 +45,19 @@ for N_S in tqdm(cfg.subjects, desc="Subjects"):
 
         ready_to_apply_ica = pp_handler.load_ica_solution_with_excludes(N_S, N_B)
 
-        # exg_idx_file = pp_handler.get_ica_folder_and_file_name(N_S, N_B, f"mouth_excluded.npy")
-        # eMg_idx = np.load(exg_idx_file)
-        # print(f"\nICA exluded indices before removing EMG:\n{ready_to_apply_ica.exclude}")
-        # ready_to_apply_ica.exclude = [idx for idx in ready_to_apply_ica.exclude if idx not in eMg_idx]
-        # print(f"\nICA exluded indices after removing EMG:\n{ready_to_apply_ica.exclude}")
-
+        exg_idx_file = pp_handler.get_ica_folder_and_file_name(N_S, N_B, f"mouth_excluded.npy")
+        eMg_idx = np.load(exg_idx_file)
+        print(f"\nICA exluded indices before removing EMG:\n{ready_to_apply_ica.exclude}")
+        ready_to_apply_ica.exclude = [idx for idx in ready_to_apply_ica.exclude if idx not in eMg_idx]
+        print(f"\nICA exluded indices after removing EMG:\n{ready_to_apply_ica.exclude}")
 
         if cfg.DBG: print(f"S{N_S}_B{N_B}: Excluding Independent Components: {ready_to_apply_ica.exclude}")
 
-        raw_data = ready_to_apply_ica.apply(raw_data)
+        raw_data.info['bads'].extend(pp_handler.exg_channels)
+        if pp_handler.config.DBG: print(f"Applying ICA with excluded channels (BADs + EXG):\n{raw_data.info['bads']}\n")
+        raw_data = ready_to_apply_ica.apply(raw_data, verbose=False)
+        raw_data.info['bads'] = [ch for ch in raw_data.info['bads'] if ch not in pp_handler.exg_channels]
+        if pp_handler.config.DBG: print(f"Done with ICA. Restored excluded channels (BADs):\n{raw_data.info['bads']}\n")
 
         raw_data = pp_handler.set_reference(raw_data)
 

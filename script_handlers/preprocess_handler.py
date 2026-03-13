@@ -317,7 +317,7 @@ class PreProcessingHandler:
 
     def interpolate_bad_channels(self, rawdata: mne.io.Raw) -> mne.io.Raw:
         if self.config.DBG: print("\nInterpolating bad channels")
-        return rawdata.interpolate_bads(exclude=self.exg_channels)
+        return rawdata.interpolate_bads(exclude=self.exg_channels, verbose=self.config.DBG)
 
     def get_amplitude_stats(self, epochs):
         data = epochs.get_data(copy=False)  # [epochs, channels, time]
