@@ -1,13 +1,8 @@
 # TODO
 LUNDI 16/03 14H
 
-- Ne pas supprimer les composantes motrices pour les analyses (refaire les généralisations)
 - Vérifier code stats()
 
-- Decoding EMG uniquement -> Pour aussi aligner les offset en Overt
-    - filter juste les freq EMG (cf doc MNE), prendre l'enveloppe et trouver les onsets (chercher algo en ligne)
-    - Sortir pour chaque epochs une valeur, qui correspond à l'onset de mouvement
-    - recreer les epochs en centrant sur 0.5 + onset effectif
 - M-CCA pour aligner les participants entre eux (Overt d'abord)
 
 - Overt:
@@ -19,18 +14,11 @@ LUNDI 16/03 14H
     - Se limiter à certains capteurs (à définir/justifier)
     - Utiliser d'autres decodeurs (àvoir selon puissance de calcul dispo)
 
-
-- Color bar à étendre sous le niveau de la chance
-- RdBu à centrer au niv de la chance correctement
-
 - Pattern uV à verifier (pattern capteur)
-
-
 - Deepdive into Xie et al.
 
 - check le signal filtré/prèt à etre epoché! vérifier qu'il ait l'air ok (potentiellement retier/assouplir le reject sur certains sujets)
 - Utiliser les epochs RAW EMG si on veut classifier en se basant dessus! -> Avoir une pipeline qui ne les filtre pas-> Permet de décoder sur les periodes de mouvement (overt)
-- palette de couleur 'RdBu'? avec la chance à 0
 
 # PreProcessing pipeline
 ## Step description
