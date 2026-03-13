@@ -451,7 +451,7 @@ def correct_emg_epochs_onset_times(data_handler: EEGDataLoader, N_S: int):
     gc.collect()
     
     epochs = data_handler.load_subject_epochs(N_S, type="EEG", force_default=True)
-    emg_onsets = pd.read_csv(f"{data_handler.cfg.results_path}/emg_onset_detection_subj{N_S}.csv")
+    emg_onsets = pd.read_csv(f"{data_handler.config.results_path}/emg_onset_detection_subj{N_S}.csv")
     offset_df = emg_onsets[["epoch_idx", "emg_onset_time"]]
 
     print(f"Loaded {len(epochs)} EEG epochs.")

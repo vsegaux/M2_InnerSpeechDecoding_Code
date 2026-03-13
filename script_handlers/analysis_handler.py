@@ -82,13 +82,14 @@ class AnalysisHandler:
         
         return scores.mean(axis=0)
     
-    def fit_decoding_model(self, epochs, subject_id):
+    def fit_decoding_model(self, epochs, subject_id, force_recompute=False):
 
-        try:
-            if self.config.DBG: print(f"\nTrying to load existing sliding estimator for Subject {subject_id}...")
-            return self._load_sliding_estimator(subject_id)
-        except FileNotFoundError:
-            if self.config.DBG: print(f"No existing sliding estimator found for Subject {subject_id}. Fitting a new one...")
+        if not force_recompute:
+            try:
+                if self.config.DBG: print(f"\nTrying to load existing sliding estimator for Subject {subject_id}...")
+                return self._load_sliding_estimator(subject_id)
+            except FileNotFoundError:
+                if self.config.DBG: print(f"No existing sliding estimator found for Subject {subject_id}. Fitting a new one...")
 
         multi_class = False if self.config.class_per_condition[self.config.test_condition] == 2 else True
 
@@ -191,13 +192,14 @@ class AnalysisHandler:
     def _load_adjacent_sensors_scores(self, subject):
         return np.load(f"{self.config.results_path}/S{subject}_sensors_contribution.npy")
     
-    def run_temporal_generalization(self, epochs, subject):
+    def run_temporal_generalization(self, epochs, subject, force_recompute=False):
 
-        try:
-            if self.config.DBG: print(f"\nTrying to load existing generalization scores for Subject {subject}...")
-            return self._load_generalization_scores(subject)
-        except FileNotFoundError:
-            if self.config.DBG: print(f"No existing generalization scores found for Subject {subject}. Running temporal generalization analysis...")
+        if not force_recompute:
+            try:
+                if self.config.DBG: print(f"\nTrying to load existing generalization scores for Subject {subject}...")
+                return self._load_generalization_scores(subject)
+            except FileNotFoundError:
+                if self.config.DBG: print(f"No existing generalization scores found for Subject {subject}. Running temporal generalization analysis...")
 
         multi_class = False if self.config.class_per_condition[self.config.test_condition] == 2 else True
 

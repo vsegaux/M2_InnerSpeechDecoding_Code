@@ -83,13 +83,13 @@ class EEGDataLoader:
     
     def save_aligned_epochs(self, epochs: mne.Epochs, subject_id: int, type: str = "EEG"):
         subj_str = f"sub-{str(subject_id).zfill(2)}"
-        path_prefix = Path(self.root_dir, "derivatives", self.config.data_type or "", subj_str, f"{subj_str}_aligned")
+        path_prefix = Path(self.root_dir, "derivatives", self.config.data_type or "", subj_str, f"{subj_str}_aligned_2")
         if type == "EEG":
             epochs.save(f"{path_prefix}_eeg-epo.fif", overwrite=True, verbose="ERROR")
 
     def load_subject_aligned_epochs(self, subject_id: int):
         subj_str = f"sub-{str(subject_id).zfill(2)}"
-        path_prefix = Path(self.root_dir, "derivatives", self.config.data_type or "", subj_str, f"{subj_str}_aligned")
+        path_prefix = Path(self.root_dir, "derivatives", self.config.data_type or "", subj_str, f"{subj_str}_aligned_2")
         epochs = mne.read_epochs(f"{path_prefix}_eeg-epo.fif", preload=True, verbose="ERROR")
 
         if self.config.DBG: print(f"\nCropping from {self.config.t_start}s to {self.config.t_end}s for subj-{subject_id}")
