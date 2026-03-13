@@ -25,8 +25,11 @@ class EEGDataLoader:
         sess_str = f"ses-0{session_id}"
         return Path(self.root_dir, "derivatives", self.config.data_type or "", subj_str, sess_str, f"{subj_str}_{sess_str}")
 
-    def load_subject_epochs(self, subject_id: int, type: str = "EEG") -> mne.Epochs:
+    def load_subject_epochs(self, subject_id: int, type: str = "EEG", force_default: bool = False) -> mne.Epochs:
         if self.config.DBG: print(f"\nLoading data for subj-{subject_id}")
+        if "PUDLR" == self.config.test_condition and not force_default:
+            print("Loading pre-aligned epochs for PUDLR condition")
+            return self.load_subject_aligned_epochs(subject_id)
         all_epochs = []
         all_events = []
 
@@ -77,6 +80,27 @@ class EEGDataLoader:
             print(f"Subject {subject_id}: Total drop percentage: {drop_stats}%")
 
         return combined_epochs
+    
+    def save_aligned_epochs(self, epochs: mne.Epochs, subject_id: int, type: str = "EEG"):
+        subj_str = f"sub-{str(subject_id).zfill(2)}"
+        path_prefix = Path(self.root_dir, "derivatives", self.config.data_type or "", subj_str, f"{subj_str}_aligned")
+        if type == "EEG":
+            epochs.save(f"{path_prefix}_eeg-epo.fif", overwrite=True, verbose="ERROR")
+
+    def load_subject_aligned_epochs(self, subject_id: int):
+        subj_str = f"sub-{str(subject_id).zfill(2)}"
+        path_prefix = Path(self.root_dir, "derivatives", self.config.data_type or "", subj_str, f"{subj_str}_aligned")
+        epochs = mne.read_epochs(f"{path_prefix}_eeg-epo.fif", preload=True, verbose="ERROR")
+
+        if self.config.DBG: print(f"\nCropping from {self.config.t_start}s to {self.config.t_end}s for subj-{subject_id}")
+        epochs = self._crop(epochs)
+
+        if self.config.avg_n_trials is not None:
+            if self.config.DBG: print(f"\nAveraging trials ({self.config.avg_n_trials}) for subj-{subject_id}")
+            epochs = self._average_n_trials(epochs, self.config.avg_n_trials)
+
+        return epochs
+
     
     def _average_n_trials(self, epochs: mne.Epochs, n_combine: int) -> mne.Epochs:
 
