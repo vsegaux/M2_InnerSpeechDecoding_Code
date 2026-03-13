@@ -40,7 +40,7 @@ class EEGDataLoader:
             if type == "EEG":
                 epochs = mne.read_epochs(f"{path_prefix}_eeg-epo.fif", verbose="ERROR")
             elif type == "EMG":
-                epochs = mne.read_epochs(f"{path_prefix}_exg-epo.fif", verbose="ERROR")
+                epochs = mne.read_epochs(f"{path_prefix}_emg-epo.fif", verbose="ERROR")
                 # Keeping only mouth related channels
                 # epochs.info["bads"] = ["EXG1", "EXG2", "EXG3", "EXG4", "EXG5", "EXG6"] # Removing reference and eye-related channels
             try:
