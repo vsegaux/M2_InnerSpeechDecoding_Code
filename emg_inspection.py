@@ -11,7 +11,7 @@ import mne
 
 
 BASELINE = (-0.5, 0.0)  # s
-SEARCH_WINDOW = (0.3, 1.2)  # s
+SEARCH_WINDOW = (0.3, 1.8)  # s
 ACTION_WINDOW = (0.5, 3.0)  # s
 MIN_EMG_DURATION_MS = 15
 
@@ -50,6 +50,17 @@ def _moving_average(x, window_samples):
         axis=-1,
         arr=x
     )
+
+def _moving_rms(x, window_samples):
+    """Moving RMS along the last axis."""
+    kernel = np.ones(window_samples, dtype=float) / window_samples
+    squared = x ** 2
+    rms = np.apply_along_axis(
+        lambda v: np.sqrt(np.convolve(v, kernel, mode="same")),
+        axis=-1,
+        arr=squared
+    )
+    return rms
 
 def _find_consecutive_true(mask, min_samples):
     """
@@ -93,7 +104,6 @@ def _plot_data_signal(data, times, cfg, title, num_epochs=5):
 
 def plot_emg_detection_qc(
     epochs,
-    subject,
     results_df,
     processed_emg,
     picks=None,
@@ -146,7 +156,7 @@ def plot_emg_detection_qc(
     fig.legend(handles, labels, loc="upper right")
     fig.tight_layout()
     # plt.show()
-    fig.savefig(f"ds003626/derivatives/EMG_ONSETS/S{subject}_emg_onset_detection.png", dpi=300, bbox_inches='tight')
+    return fig
 
 def _TKEO_and_moving_average(emg_epochs, cfg):
         sfreq = emg_epochs.info['sfreq']
@@ -166,13 +176,15 @@ def _TKEO_and_moving_average(emg_epochs, cfg):
 
         # _plot_data_signal(emg_proc, times, cfg, f'Post TKEO EMG Signal')
 
-        ma_window_ms = 25 # window for smoothing
+        ma_window_ms = 40 # window for smoothing
         ma_window_samples = max(1, int(round(ma_window_ms * sfreq / 1000.0)))
-        emg_proc = _moving_average(emg_proc, ma_window_samples)
+        emg_rms = _moving_rms(emg_proc, ma_window_samples)
+        emg_ma = _moving_average(emg_proc, ma_window_samples)
 
-        # _plot_data_signal(emg_proc, times, cfg, f'EMG Signal Envelope (TKEO + {ma_window_ms} ms MA)')
+        # _plot_data_signal(emg_ma, times, cfg, f'EMG Signal Envelope (TKEO + {ma_window_ms} ms MA)')
+        # _plot_data_signal(emg_rms, times, cfg, f'EMG Signal Envelope (TKEO + {ma_window_ms} ms RMS)')
 
-        return emg_proc
+        return emg_rms
 
 def process_emg_epochs(data_handler: EEGDataLoader, cfg: Configuration):
 
@@ -231,9 +243,8 @@ def process_emg_epochs(data_handler: EEGDataLoader, cfg: Configuration):
 
             calculated_threshold = base_median + THRESHOLD_SD * base_mad
 
-            s_mask_temp = s_mask_global.copy()
-            peak_value = np.max(x[s_mask_temp])
-            peak_threshold = peak_value * PEAK_RATIO
+            a_peak_value = np.max(x[a_mask_global])
+            peak_threshold = a_peak_value * PEAK_RATIO
 
             threshold = max(calculated_threshold, peak_threshold, MIN_THRESHOLD)
             # threshold = min(calculated_threshold, peak_threshold)
@@ -242,7 +253,7 @@ def process_emg_epochs(data_handler: EEGDataLoader, cfg: Configuration):
             # print(f"Epoch {ei} | Calculated threshold: {calculated_threshold:.2e} | Peak threshold: {peak_threshold:.2e} | Final threshold: {threshold:.2e}")
 
             # Baseline burst check
-            a_peak_value = np.max(x[a_mask_global])
+            
             baseline_burst = bool(np.any(x_base > (baseline_burst_peak_ratio * a_peak_value)))
 
             if reject_baseline_burst and baseline_burst:
@@ -329,15 +340,15 @@ def process_emg_epochs(data_handler: EEGDataLoader, cfg: Configuration):
                         print(f"Epoch {idx} | No successful epochs available to estimate onset time.")
 
 
-        plot_emg_detection_qc(
+        fig = plot_emg_detection_qc(
             epochs=emg_epochs,
             results_df=results_df,
             # picks=failed_epochs,
             processed_emg=emg_proc_synced,
-            subject=N_S
         )
+        fig.savefig(f"{cfg.results_path}/S{N_S}_emg_onset_detection.png", dpi=300, bbox_inches='tight')
         
-        results_df.to_csv(f"ds003626/derivatives/EMG_ONSETS/emg_onset_detection_subj{N_S}.csv", index=False)
+        results_df.to_csv(f"{cfg.results_path}/emg_onset_detection_subj{N_S}.csv", index=False)
 
 def _align_eeg_to_emg_onset(epochs: mne.Epochs) -> mne.Epochs:
     """
@@ -440,7 +451,7 @@ def correct_emg_epochs_onset_times(data_handler: EEGDataLoader, N_S: int):
     gc.collect()
     
     epochs = data_handler.load_subject_epochs(N_S, type="EEG", force_default=True)
-    emg_onsets = pd.read_csv(f"ds003626/derivatives/EMG_ONSETS/emg_onset_detection_subj{N_S}.csv")
+    emg_onsets = pd.read_csv(f"{data_handler.cfg.results_path}/emg_onset_detection_subj{N_S}.csv")
     offset_df = emg_onsets[["epoch_idx", "emg_onset_time"]]
 
     print(f"Loaded {len(epochs)} EEG epochs.")
@@ -498,7 +509,7 @@ def debug_histogram(cfg: Configuration):
     for i, N_S in enumerate(cfg.subjects):
         ax = fig.add_subplot(rows, cols, i + 1)
         
-        emg_onsets = pd.read_csv(f"ds003626/derivatives/EMG_ONSETS/emg_onset_detection_subj{N_S}.csv")
+        emg_onsets = pd.read_csv(f"{cfg.results_path}/emg_onset_detection_subj{N_S}.csv")
         all_onsets.extend(emg_onsets["emg_onset_time"].dropna().tolist())
         
         ax.hist(emg_onsets["emg_onset_time"].dropna(), bins=30, edgecolor='black')
@@ -509,7 +520,7 @@ def debug_histogram(cfg: Configuration):
 
     fig.suptitle("Distribution of Detected EMG Onset Times Across Subjects", fontsize=16)
     plt.tight_layout()
-    fig.savefig("ds003626/derivatives/EMG_ONSETS/Subjects_emg_onset_histograms.png", dpi=200)
+    fig.savefig(f"{cfg.results_path}/Subjects_emg_onset_histograms.png", dpi=200)
 
     # overall histogram
     fig = plt.figure(figsize=(10, 5))
@@ -519,7 +530,7 @@ def debug_histogram(cfg: Configuration):
     plt.ylabel("Count")
     plt.grid(True, alpha=0.3)
     plt.tight_layout()
-    fig.savefig(f"ds003626/derivatives/EMG_ONSETS/SAVERAGE_emg_onset_histogram.png", dpi=200)
+    fig.savefig(f"{cfg.results_path}/SAVERAGE_emg_onset_histogram.png", dpi=200)
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
