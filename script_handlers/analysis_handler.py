@@ -82,7 +82,13 @@ class AnalysisHandler:
         
         return scores.mean(axis=0)
     
-    def fit_decoding_model(self, epochs):
+    def fit_decoding_model(self, epochs, subject_id):
+
+        try:
+            if self.config.DBG: print(f"\nTrying to load existing sliding estimator for Subject {subject_id}...")
+            return self._load_sliding_estimator(subject_id)
+        except FileNotFoundError:
+            if self.config.DBG: print(f"No existing sliding estimator found for Subject {subject_id}. Fitting a new one...")
 
         multi_class = False if self.config.class_per_condition[self.config.test_condition] == 2 else True
 
@@ -112,8 +118,17 @@ class AnalysisHandler:
         )
         # fit() return the slidingestimator with weights, cross_val_multiscore doesn't save them and just returns scores.
         time_decod.fit(X, y)
-
+        self._save_sliding_estimator(time_decod, subject_id)
         return time_decod
+    
+    def _save_sliding_estimator(self, time_decod, subject_id):
+        np.save(
+            file=f"{self.config.results_path}/S{subject_id}_sliding_estimator.npy",
+            arr=time_decod
+        )
+    
+    def _load_sliding_estimator(self, subject_id):
+        return np.load(f"{self.config.results_path}/S{subject_id}_sliding_estimator.npy", allow_pickle=True).item()
 
     def format_results(self, scores, times, subject_id):
         res_df = pd.DataFrame({
@@ -133,6 +148,12 @@ class AnalysisHandler:
         return res_df
     
     def get_adjacent_sensors_scores(self, epochs, subject):
+
+        try:
+            if self.config.DBG: print(f"\nTrying to load existing adjacent sensor contribution scores for Subject {subject}...")
+            return self._load_adjacent_sensors_scores(subject)
+        except FileNotFoundError:
+            if self.config.DBG: print(f"No existing adjacent sensor contribution scores found for Subject {subject}. Running adjacent sensor contribution analysis...")
 
         # TODO: cache this?
         adjacency, ch_names = mne.channels.find_ch_adjacency(info=epochs.info, ch_type="eeg")
@@ -166,10 +187,16 @@ class AnalysisHandler:
         #     dpi=200, facecolor="white", transparent=False
         # )
     
-    def load_adjacent_sensors_scores(self, subject):
+    def _load_adjacent_sensors_scores(self, subject):
         return np.load(f"{self.config.results_path}/S{subject}_sensors_contribution.npy")
     
     def run_temporal_generalization(self, epochs, subject):
+
+        try:
+            if self.config.DBG: print(f"\nTrying to load existing generalization scores for Subject {subject}...")
+            return self._load_generalization_scores(subject)
+        except FileNotFoundError:
+            if self.config.DBG: print(f"No existing generalization scores found for Subject {subject}. Running temporal generalization analysis...")
 
         multi_class = False if self.config.class_per_condition[self.config.test_condition] == 2 else True
 
@@ -209,7 +236,7 @@ class AnalysisHandler:
 
         return mean_time_gen_scores
     
-    def load_generalization_scores(self, subject):
+    def _load_generalization_scores(self, subject):
         return np.load(f"{self.config.results_path}/S{subject}_generalization_scores.npy")
 
     def run_GROUP_temporal_generalization(self, all_epochs_list):

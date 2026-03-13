@@ -126,6 +126,13 @@ class ResultsHandler:
     }
 
     def get_sensor_contrib(self, fitted_time_decoder, epochs, subject):
+        
+        try:
+            if self.config.DBG: print(f"\nTrying to load existing sensor contribution patterns for Subject {subject}...")
+            return self._load_sensor_contrib_MNE(subject)
+        except FileNotFoundError:
+            if self.config.DBG: print(f"No existing sensor contribution patterns found for Subject {subject}. Computing new ones...")
+
         # https://mne.tools/stable/auto_tutorials/machine-learning/50_decoding.html
         multi_class = False if self.config.class_per_condition[self.config.test_condition] == 2 else True
 
@@ -167,7 +174,7 @@ class ResultsHandler:
         path = Path(self.config.results_path) / patterns_filename
         np.save(path, patterns)
     
-    def load_sensor_contrib_MNE(self, subject):
+    def _load_sensor_contrib_MNE(self, subject):
         patterns_filename = f"S{subject}_sensor_contrib_MNE_patterns.npy"
         path = Path(self.config.results_path) / patterns_filename
         if self.config.DBG: print(f"\nLoading sensor contribution patterns from: {path}")
@@ -197,7 +204,7 @@ class ResultsHandler:
         
         # stats function report p_value for each cluster
         T_obs_, clusters, p_values, _ = spatio_temporal_cluster_1samp_test(
-            X, out_type='mask', n_permutations=2**12, n_jobs=8, verbose=False)
+            X, out_type='mask', n_permutations=2**12, n_jobs=4, verbose=False)
         
         # format p_values to get same dimensionality as X
         p_values_ = np.ones_like(X[0]).T
