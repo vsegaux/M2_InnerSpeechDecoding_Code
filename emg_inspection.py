@@ -172,8 +172,8 @@ def process_emg_epochs(data_handler: EEGDataLoader, cfg: Configuration):
 
     for N_S in cfg.subjects:
         gc.collect() # garbage collector
-        emg_epochs = data_handler.load_subject_epochs(N_S,type="EMG")
-        eeg_epochs = data_handler.load_subject_epochs(N_S,type="EEG")
+        emg_epochs = data_handler.load_subject_epochs(N_S,type="EMG", force_default=True)
+        eeg_epochs = data_handler.load_subject_epochs(N_S,type="EEG", force_default=True)
         sfreq = emg_epochs.info['sfreq']
         times = emg_epochs.times
         emg_proc = _TKEO_and_moving_average(emg_epochs, cfg)      
@@ -479,6 +479,41 @@ def correct_emg_epochs_onset_times(data_handler: EEGDataLoader, N_S: int):
 
     return realigned_epochs
 
+def debug_histogram(cfg: Configuration):
+    import math
+    all_onsets = []
+    num_subjects = len(cfg.subjects)
+    cols = 5
+    rows = math.ceil(num_subjects / cols)
+
+    fig = plt.figure(figsize=(12, 4 * rows))
+
+    for i, N_S in enumerate(cfg.subjects):
+        ax = fig.add_subplot(rows, cols, i + 1)
+        
+        emg_onsets = pd.read_csv(f"ds003626/derivatives/EMG_ONSETS/emg_onset_detection_subj{N_S}.csv")
+        all_onsets.extend(emg_onsets["emg_onset_time"].dropna().tolist())
+        
+        ax.hist(emg_onsets["emg_onset_time"].dropna(), bins=30, edgecolor='black')
+        ax.set_title(f'Subject {N_S}')
+        ax.set_xlabel("EMG Onset Time (s)")
+        ax.set_ylabel("Count")
+        ax.grid(True, alpha=0.3)
+
+    fig.suptitle("Distribution of Detected EMG Onset Times Across Subjects", fontsize=16)
+    plt.tight_layout()
+    fig.savefig("ds003626/derivatives/EMG_ONSETS/Subjects_emg_onset_histograms.png", dpi=200)
+
+    # overall histogram
+    fig = plt.figure(figsize=(10, 5))
+    plt.hist(all_onsets, bins=30, color='skyblue', edgecolor='black')
+    plt.title("Distribution of Detected EMG Onset Times Across All Subjects")
+    plt.xlabel("EMG Onset Time (s)")
+    plt.ylabel("Count")
+    plt.grid(True, alpha=0.3)
+    plt.tight_layout()
+    fig.savefig(f"ds003626/derivatives/EMG_ONSETS/SAVERAGE_emg_onset_histogram.png", dpi=200)
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("cfg_path", type=str)
@@ -487,9 +522,11 @@ if __name__ == "__main__":
 
     print(f"Loading data configuration file from file: {args.cfg_path}")
     dat_cfg = Configuration.from_json(args.cfg_path)
-    # process_emg_epochs(EEGDataLoader(dat_cfg), dat_cfg)
+    process_emg_epochs(EEGDataLoader(dat_cfg), dat_cfg)
 
     data_handler = EEGDataLoader(dat_cfg)
     for N_S in dat_cfg.subjects:
         aligned_epochs = correct_emg_epochs_onset_times(data_handler, N_S=N_S)
         data_handler.save_aligned_epochs(aligned_epochs, subject_id=N_S, type="EEG")
+
+    debug_histogram(dat_cfg)
