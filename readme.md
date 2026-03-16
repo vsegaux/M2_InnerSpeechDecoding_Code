@@ -1,19 +1,17 @@
 # TODO
 LUNDI 16/03 14H
+    - Algo de detection d'onsets à revoir?
+    - Généralisation avec Onsets (_2 pour ceux discutés par mail; _retry pour ceux avec une version 'corrigée' des calculs d'onsets (seuils, fenetre, durée...))
+    - Rotation angles à regarder?
+    - 
 
 - Vérifier code stats()
-
 - M-CCA pour aligner les participants entre eux (Overt d'abord)
-
 - Inner:
     - Decoding en Tfreq
     - Se limiter à certains capteurs (à définir/justifier)
     - Utiliser d'autres decodeurs (àvoir selon puissance de calcul dispo)
-
-- Pattern uV à verifier (pattern capteur)
 - Deepdive into Xie et al.
-
-- check le signal filtré/prèt à etre epoché! vérifier qu'il ait l'air ok (potentiellement retier/assouplir le reject sur certains sujets)
 
 # PreProcessing pipeline
 ## Step description
