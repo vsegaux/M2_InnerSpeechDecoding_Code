@@ -27,8 +27,8 @@ class EEGDataLoader:
 
     def load_subject_epochs(self, subject_id: int, type: str = "EEG", force_default: bool = False) -> mne.Epochs:
         if self.config.DBG: print(f"\nLoading data for subj-{subject_id}")
-        if "PUDLR" == self.config.test_condition and not force_default:
-            print("Loading pre-aligned epochs for PUDLR condition")
+        if self.config.test_condition in ["PUDLR", "PUD", "PLR"] and not force_default:
+            print(f"Loading pre-aligned epochs for {self.config.test_condition} condition")
             return self.load_subject_aligned_epochs(subject_id)
         all_epochs = []
         all_events = []
@@ -95,9 +95,12 @@ class EEGDataLoader:
         if self.config.DBG: print(f"\nCropping from {self.config.t_start}s to {self.config.t_end}s for subj-{subject_id}")
         epochs = self._crop(epochs)
 
+        # Averaging was not done before saving the aligned epochs.
         if self.config.avg_n_trials is not None:
             if self.config.DBG: print(f"\nAveraging trials ({self.config.avg_n_trials}) for subj-{subject_id}")
             epochs = self._average_n_trials(epochs, self.config.avg_n_trials)
+
+        epochs = self._get_condition_epochs(epochs)
 
         return epochs
 
