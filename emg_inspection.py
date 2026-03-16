@@ -9,6 +9,7 @@ import matplotlib.pyplot as plt
 from scipy.stats import median_abs_deviation
 import mne
 
+EMG_FILE_NAME = "emg_onset_detection_subj"
 
 BASELINE = (-0.5, 0.0)  # s
 SEARCH_WINDOW = (0.3, 1.8)  # s
@@ -348,7 +349,7 @@ def process_emg_epochs(data_handler: EEGDataLoader, cfg: Configuration):
         )
         fig.savefig(f"{cfg.results_path}/S{N_S}_emg_onset_detection.png", dpi=300, bbox_inches='tight')
         
-        results_df.to_csv(f"{cfg.results_path}/emg_onset_detection_subj{N_S}.csv", index=False)
+        results_df.to_csv(f"{cfg.results_path}/{EMG_FILE_NAME}{N_S}.csv", index=False)
 
 def _align_eeg_to_emg_onset(epochs: mne.Epochs) -> mne.Epochs:
     """
@@ -451,7 +452,7 @@ def correct_emg_epochs_onset_times(data_handler: EEGDataLoader, N_S: int):
     gc.collect()
     
     epochs = data_handler.load_subject_epochs(N_S, type="EEG", force_default=True)
-    emg_onsets = pd.read_csv(f"{data_handler.config.results_path}/emg_onset_detection_subj{N_S}.csv")
+    emg_onsets = pd.read_csv(f"{data_handler.config.results_path}/{EMG_FILE_NAME}{N_S}.csv")
     offset_df = emg_onsets[["epoch_idx", "emg_onset_time"]]
 
     print(f"Loaded {len(epochs)} EEG epochs.")
@@ -509,7 +510,7 @@ def debug_histogram(cfg: Configuration):
     for i, N_S in enumerate(cfg.subjects):
         ax = fig.add_subplot(rows, cols, i + 1)
         
-        emg_onsets = pd.read_csv(f"{cfg.results_path}/emg_onset_detection_subj{N_S}.csv")
+        emg_onsets = pd.read_csv(f"{cfg.results_path}/{EMG_FILE_NAME}{N_S}.csv")
         all_onsets.extend(emg_onsets["emg_onset_time"].dropna().tolist())
         
         ax.hist(emg_onsets["emg_onset_time"].dropna(), bins=30, edgecolor='black')
@@ -542,7 +543,6 @@ if __name__ == "__main__":
     dat_cfg = Configuration.from_json(args.cfg_path)
     process_emg_epochs(EEGDataLoader(dat_cfg), dat_cfg)
 
-    #S8 epoch 50: DBG raw emg -> TKEO etc..
     data_handler = EEGDataLoader(dat_cfg)
     for N_S in dat_cfg.subjects:
         aligned_epochs = correct_emg_epochs_onset_times(data_handler, N_S=N_S)
