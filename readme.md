@@ -5,13 +5,25 @@ LUNDI 16/03 14H
     - Rotation angles à regarder?
     - 
 
+
 - Vérifier code stats()
 - M-CCA pour aligner les participants entre eux (Overt d'abord)
 - Inner:
     - Decoding en Tfreq
     - Se limiter à certains capteurs (à définir/justifier)
-    - Utiliser d'autres decodeurs (àvoir selon puissance de calcul dispo)
+    - Utiliser d'autres decodeurs (àvoir selon puissance de calcul dispo) -> CNN de "Dirani & Pylkänen - 2024"
 - Deepdive into Xie et al.
+
+- Rotation angle: faire varier la régularisation+voir impact sur matrices
+
+- 1. EMG ne garder que les onsets "bien" calculés? + strict sur les thresholds (réduire la fenetre de recherche aussi)
+    - afficher onset en fonction de epoch pour chaque sujet, pour voir les tendances
+
+    - Si pas mieux -> oublier les onsets..!
+- aligner sur les onsets moyens (par session, par participant)? -> regression de la courbe onsets/epoch par sujet?
+
+
+
 
 # PreProcessing pipeline
 ## Step description

@@ -542,6 +542,7 @@ if __name__ == "__main__":
     dat_cfg = Configuration.from_json(args.cfg_path)
     process_emg_epochs(EEGDataLoader(dat_cfg), dat_cfg)
 
+    #S8 epoch 50: DBG raw emg -> TKEO etc..
     data_handler = EEGDataLoader(dat_cfg)
     for N_S in dat_cfg.subjects:
         aligned_epochs = correct_emg_epochs_onset_times(data_handler, N_S=N_S)
