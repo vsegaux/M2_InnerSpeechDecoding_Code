@@ -25,7 +25,7 @@ class EEGDataLoader:
         sess_str = f"ses-0{session_id}"
         return Path(self.root_dir, "derivatives", self.config.data_type or "", subj_str, sess_str, f"{subj_str}_{sess_str}")
 
-    def load_subject_epochs(self, subject_id: int, type: str = "EEG", force_default: bool = False) -> mne.Epochs:
+    def load_subject_epochs(self, subject_id: int, type: str = "EEG", force_default: bool = True) -> mne.Epochs:
         if self.config.DBG: print(f"\nLoading data for subj-{subject_id}")
         if self.config.test_condition in ["PUDLR", "PUD", "PLR"] and not force_default:
             print(f"Loading pre-aligned epochs for {self.config.test_condition} condition")

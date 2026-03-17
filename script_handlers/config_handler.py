@@ -20,6 +20,9 @@ class Configuration:
     avg_n_trials: Optional[int] = None
     
     classifier_type: str = "logistic"  # Options: "logistic", "svm", "lda"
+    logistic_C: float = 1.0 # Smaller => stronger regularization
+    logistic_penalty: str = "l2" # Options: "l1", "l2", "elasticnet", "none"
+    logistic_class_weight: Optional[str] = None # Options: None, "balanced"
     cv_folds: int = 4
     pca_components: Optional[float] = None # [0, 1], the amount of variance that needs to be explained is greater than the percentage specified
     hilbert: bool = True
@@ -44,7 +47,7 @@ class Configuration:
     })
 
     def __post_init__(self):
-        self.res_folder_name_base = f"{self.test_condition}_{self.classifier_type}_{f"PCA {str(self.pca_components)}" if self.pca_components is not None else ""}_{"hilbert" if self.hilbert else ""}_{f"AVG{self.avg_n_trials}" if self.avg_n_trials is not None else""}"
+        self.res_folder_name_base = f"{self.test_condition}_{self.classifier_type}_{f"PCA {str(self.pca_components)}" if self.pca_components is not None else ""}_{"hilbert" if self.hilbert else ""}_{f"AVG{self.avg_n_trials}" if self.avg_n_trials is not None else""}_{f"LOG_C{self.logistic_C}" if self.logistic_C is not None else""}_{f"LOG_PEN{self.logistic_penalty}" if self.logistic_penalty is not None else""}_{f"LOG_CLASS_WEIGHT{self.logistic_class_weight}" if self.logistic_class_weight is not None else""}"
         self.results_path = Path(self.results_path, self.data_type or "", self.res_folder_name_base)
         if self.DBG: print(f"\nCreating result folder: {self.results_path}")
         ensure_dir(self.results_path)

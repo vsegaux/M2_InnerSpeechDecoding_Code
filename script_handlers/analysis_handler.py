@@ -17,6 +17,11 @@ class AnalysisHandler:
         self.config = config
         self.pipeline = self._build_pipeline()
 
+        if self.config.DBG:
+            print(f"Classifier Pipeline steps and parameters:")
+            for step in self.pipeline.steps:
+                print(f"  {step[0]}: {step[1]}")
+
     def _build_pipeline(self):
 
         multi_class = False if self.config.class_per_condition[self.config.test_condition] == 2 else True
@@ -28,9 +33,17 @@ class AnalysisHandler:
         
         if self.config.classifier_type.lower() == "logistic":
             if multi_class:
-                steps.append(LinearModel(OneVsRestClassifier(LogisticRegression(solver="liblinear"))))
+                steps.append(LinearModel(OneVsRestClassifier(LogisticRegression(
+                            l1_ratio= 1.0 if self.config.logistic_penalty == "l1" else 0.0, # else being if penalty is "l2".
+                            C=self.config.logistic_C,
+                            class_weight=self.config.logistic_class_weight,
+                            solver='liblinear' if self.config.logistic_penalty == "l1" else 'lbfgs',))))
             else:
-                steps.append(LinearModel(LogisticRegression(solver="liblinear")))
+                steps.append(LinearModel(LogisticRegression(
+                            l1_ratio= 1.0 if self.config.logistic_penalty == "l1" else 0.0,
+                            C=self.config.logistic_C,
+                            class_weight=self.config.logistic_class_weight,
+                            solver='liblinear' if self.config.logistic_penalty == "l1" else 'lbfgs',)))
 
         elif self.config.classifier_type.lower() == "svm":
             shape = "ovr" if multi_class else "ovo"

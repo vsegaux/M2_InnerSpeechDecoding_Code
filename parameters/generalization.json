@@ -7,13 +7,16 @@
     "t_start": -0.5,
     "t_end": 2.0,
     "classifier_type": "logistic",
+    "logistic_C": 10.0,
+    "logistic_penalty": "l2",
+    "logistic_class_weight":"balanced",
     "cv_folds": 4,
     "pca_components": null,
     "hilbert": true,
     "avg_n_trials": 5,
     "save_fig": true,
     "data_path": "./ds003626",
-    "data_type": "LC1_HC40_Notch_True_DS4_ICATrue_BaselineTrue",
-    "results_path": "./results/generalization",
+    "data_type": "LC1_HC40_Notch_True_DS4_ICATrue_BaselineTrue_NO_EMG_ICA",
+    "results_path": "./results/generalization_regularized",
     "DBG": false
 }
