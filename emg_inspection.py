@@ -9,15 +9,15 @@ import matplotlib.pyplot as plt
 from scipy.stats import median_abs_deviation
 import mne
 
-EMG_FILE_NAME = "emg_onset_detection_subj"
+EMG_FILE_NAME = "emg_onset_detection_subj_strict"
 
 BASELINE = (-0.5, 0.0)  # s
-SEARCH_WINDOW = (0.3, 1.8)  # s
+SEARCH_WINDOW = (0.3, 1.0)  # s
 ACTION_WINDOW = (0.5, 3.0)  # s
 MIN_EMG_DURATION_MS = 15
 
 MIN_THRESHOLD = 1e-10
-THRESHOLD_SD = 3.0
+THRESHOLD_SD = 6.0
 PEAK_RATIO = 0.12
 
 baseline_burst_sd = 5.0
@@ -109,7 +109,7 @@ def plot_emg_detection_qc(
     processed_emg,
     picks=None,
     n_cols=4,
-    nb_picks=16,
+    nb_picks=32,
 ):
     """
     Plot raw EMG + processed EMG envelope + detected onset for selected epochs.
@@ -124,7 +124,7 @@ def plot_emg_detection_qc(
         fail_idx = fail_idx.copy()  
         np.random.shuffle(ok_idx)
         np.random.shuffle(fail_idx)
-        picks = np.concatenate([ok_idx[:nb_picks], fail_idx[:nb_picks]])[:2*nb_picks]
+        picks = ok_idx[:nb_picks] # np.concatenate([ok_idx[:nb_picks], fail_idx[:nb_picks]])[:2*nb_picks]
 
     picks = np.asarray(picks)
     n_plots = len(picks)
@@ -258,19 +258,19 @@ def process_emg_epochs(data_handler: EEGDataLoader, cfg: Configuration):
             baseline_burst = bool(np.any(x_base > (baseline_burst_peak_ratio * a_peak_value)))
 
             if reject_baseline_burst and baseline_burst:
-                # rows.append({
-                #     "epoch_idx": ei,
-                #     "emg_onset_sample": np.nan,
-                #     "emg_onset_time": np.nan,
-                #     "detection_threshold": threshold,
-                #     "baseline_burst": True,
-                #     "status": "failed",
-                #     "reason": "baseline_burst",
-                # })
-                # continue
+                rows.append({
+                    "epoch_idx": ei,
+                    "emg_onset_sample": np.nan,
+                    "emg_onset_time": np.nan,
+                    "detection_threshold": threshold,
+                    "baseline_burst": True,
+                    "status": "failed",
+                    "reason": "baseline_burst",
+                })
+                continue
                 # if there was a baseline burst, the calculated threshold is most likely unreliable
-                threshold = peak_threshold
-                print(f"Epoch {ei} | Baseline burst detected. Using peak-based threshold: {threshold:.2e}")
+                # threshold = peak_threshold
+                # print(f"Epoch {ei} | Baseline burst detected. Using peak-based threshold: {threshold:.2e}")
 
             # Search window for this epoch
             s_mask = s_mask_global.copy()
@@ -325,20 +325,20 @@ def process_emg_epochs(data_handler: EEGDataLoader, cfg: Configuration):
         print(f"Detected EMG onsets in {n_ok}/{n_epochs} epochs ({n_fail} failures).")
 
         # Getting failed epochs for QC plotting
-        if n_fail > 0:
-            failed_epochs = results_df[results_df["status"] != "ok"]["epoch_idx"].tolist()
+        # if n_fail > 0:
+        #     failed_epochs = results_df[results_df["status"] != "ok"]["epoch_idx"].tolist()
 
-            # Averaging the 5 closest epochs onsets to compute the failed epochs onsets
-            for idx in failed_epochs:
-                if np.isnan(results_df.loc[idx, "emg_onset_time"]):
-                    successful_epochs = results_df[results_df["status"] == "ok"]
-                    if not successful_epochs.empty:
-                        closest_epochs = successful_epochs.iloc[(successful_epochs["epoch_idx"] - idx).abs().argsort()[:5]]
-                        avg_onset_time = closest_epochs["emg_onset_time"].mean()
-                        results_df.loc[idx, "emg_onset_time"] = avg_onset_time
-                        print(f"Epoch {idx} | Failed epoch onset time set to average of closest successful epochs: {avg_onset_time:.2f} s")
-                    else:
-                        print(f"Epoch {idx} | No successful epochs available to estimate onset time.")
+        #     # Averaging the 5 closest epochs onsets to compute the failed epochs onsets
+        #     for idx in failed_epochs:
+        #         if np.isnan(results_df.loc[idx, "emg_onset_time"]):
+        #             successful_epochs = results_df[results_df["status"] == "ok"]
+        #             if not successful_epochs.empty:
+        #                 closest_epochs = successful_epochs.iloc[(successful_epochs["epoch_idx"] - idx).abs().argsort()[:5]]
+        #                 avg_onset_time = closest_epochs["emg_onset_time"].mean()
+        #                 results_df.loc[idx, "emg_onset_time"] = avg_onset_time
+        #                 print(f"Epoch {idx} | Failed epoch onset time set to average of closest successful epochs: {avg_onset_time:.2f} s")
+        #             else:
+        #                 print(f"Epoch {idx} | No successful epochs available to estimate onset time.")
 
 
         fig = plot_emg_detection_qc(
@@ -347,7 +347,7 @@ def process_emg_epochs(data_handler: EEGDataLoader, cfg: Configuration):
             # picks=failed_epochs,
             processed_emg=emg_proc_synced,
         )
-        fig.savefig(f"{cfg.results_path}/S{N_S}_emg_onset_detection.png", dpi=300, bbox_inches='tight')
+        fig.savefig(f"{cfg.results_path}/S{N_S}_emg_onset_detection_strict.png", dpi=300, bbox_inches='tight')
         
         results_df.to_csv(f"{cfg.results_path}/{EMG_FILE_NAME}{N_S}.csv", index=False)
 
@@ -491,6 +491,10 @@ def correct_emg_epochs_onset_times(data_handler: EEGDataLoader, N_S: int):
     print("\nRealigning epochs to EMG onset...")
     realigned_epochs = _align_eeg_to_emg_onset(epochs)
     
+    # Removing all epochs for which EMG onset time is NaN (failed detections)
+    valid_epochs_mask = ~realigned_epochs.metadata["emg_onset_time"].isna()
+    realigned_epochs = realigned_epochs[valid_epochs_mask]
+
     print(f"Original epochs shape: {epochs.get_data().shape}")
     print(f"Realigned epochs shape: {realigned_epochs.get_data().shape}")
 
