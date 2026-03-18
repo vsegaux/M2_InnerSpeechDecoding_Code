@@ -2,6 +2,7 @@ import mne
 import numpy as np
 from pathlib import Path
 from script_handlers.config_handler import Configuration
+from script_handlers.path_manager import format_subject, format_session
 import math
 import pandas as pd
 
@@ -20,17 +21,12 @@ class EEGDataLoader:
             "visualised/right": 32, "visualised/left": 33
         }
 
-        self.fbands = {
-            "Theta": (4, 7),
-            "Alpha": (8, 13),
-            "Beta": (14, 31),
-        }
-
-        self.fmin, self.fmax = 4.0, 40.0
+        self.fbands = dict(config.tfr_freq_bands)
+        self.fmin, self.fmax = float(config.tfr_fmin), float(config.tfr_fmax)
 
     def _get_subject_path(self, subject_id: int, session_id: int) -> Path:
-        subj_str = f"sub-{str(subject_id).zfill(2)}"
-        sess_str = f"ses-0{session_id}"
+        subj_str = format_subject(subject_id)
+        sess_str = format_session(session_id)
         return Path(self.root_dir, "derivatives", self.config.data_type or "", subj_str, sess_str, f"{subj_str}_{sess_str}")
 
     def load_subject_epochs(self, subject_id: int, type: str = "EEG", force_default: bool = True) -> mne.Epochs:
@@ -98,13 +94,13 @@ class EEGDataLoader:
         return combined_epochs
     
     def save_aligned_epochs(self, epochs: mne.Epochs, subject_id: int, type: str = "EEG"):
-        subj_str = f"sub-{str(subject_id).zfill(2)}"
+        subj_str = format_subject(subject_id)
         path_prefix = Path(self.root_dir, "derivatives", self.config.data_type or "", subj_str, f"{subj_str}_aligned_2")
         if type == "EEG":
             epochs.save(f"{path_prefix}_eeg-epo.fif", overwrite=True, verbose="ERROR")
 
     def load_subject_aligned_epochs(self, subject_id: int):
-        subj_str = f"sub-{str(subject_id).zfill(2)}"
+        subj_str = format_subject(subject_id)
         path_prefix = Path(self.root_dir, "derivatives", self.config.data_type or "", subj_str, f"{subj_str}_aligned_2")
         epochs = mne.read_epochs(f"{path_prefix}_eeg-epo.fif", preload=True, verbose="ERROR")
 
@@ -188,7 +184,13 @@ class EEGDataLoader:
             
         return epochs[target_keys]
     
-    def compute_tfr_from_epochs(self, epochs: mne.Epochs, method: str = "morlet", baseline: tuple = (-0.5, 0), baseline_mode: str = 'ratio', picks: list = None, n_jobs: int = 8, decim: int = 1) -> mne.time_frequency.EpochsTFRArray:
+    def compute_tfr_from_epochs(self, epochs: mne.Epochs, method: str = None, baseline: tuple = None, baseline_mode: str = None, picks: list = None, n_jobs: int = None, decim: int = None) -> mne.time_frequency.EpochsTFRArray:
+        method = method or self.config.tfr_method
+        baseline = self.config.tfr_baseline if baseline is None else baseline
+        baseline_mode = baseline_mode or self.config.tfr_baseline_mode
+        n_jobs = self.config.tfr_n_jobs if n_jobs is None else n_jobs
+        decim = self.config.tfr_decim if decim is None else decim
+
         freqs = np.linspace(self.fmin, self.fmax, int((self.fmax - self.fmin) + 1))
         n_cycles = freqs/2
 
@@ -241,11 +243,11 @@ class EEGDataLoader:
         return combined_tfr
     
     def save_subject_tfr(self, tfr: mne.time_frequency.EpochsTFRArray, subject_id: int):
-        subj_str = f"sub-{str(subject_id).zfill(2)}"
+        subj_str = format_subject(subject_id)
         path_prefix = Path(self.root_dir, "derivatives", self.config.data_type or "", subj_str, f"{subj_str}_TFR")
         tfr.save(f"{path_prefix}.h5", overwrite=True)
     
     def load_subject_tfr(self, subject_id: int) -> mne.time_frequency.EpochsTFRArray:
-        subj_str = f"sub-{str(subject_id).zfill(2)}"
+        subj_str = format_subject(subject_id)
         path_prefix = Path(self.root_dir, "derivatives", self.config.data_type or "", subj_str, f"{subj_str}_TFR")
         return mne.time_frequency.read_tfrs(f"{path_prefix}.h5")

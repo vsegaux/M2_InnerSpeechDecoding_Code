@@ -7,6 +7,8 @@ import gc
 from tqdm import tqdm
 import argparse
 from pathlib import Path
+from script_handlers.path_manager import build_run_id
+from lib.utils import ensure_dir
 
 import json
 
@@ -22,6 +24,9 @@ configs = list(Configuration.from_grid_json(args.cfg_path))
 with open(args.cfg_path) as f:
     dat = json.load(f)
     GS_folder = Path(dat['results_path'], dat['data_type'] or "")
+ensure_dir(str(GS_folder))
+
+grid_run_id = build_run_id("gs")
 
 
 grid_results_summary = []
@@ -55,8 +60,10 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Grid Search")):
     results_class.plot_group_results(trial_df)
 
     metrics = results_class.compute_metrics(trial_df, run_idx)
+    metrics["config_fingerprint"] = cfg.config_fingerprint
+    metrics["grid_run_id"] = grid_run_id
 
-    tqdm.write(f"Trial {run_idx:<2} | AUC_above: {metrics["AUC_above"]:.3f} | Max Accuracy: {metrics["max_acc"]:.2f}") 
+    tqdm.write(f"Trial {run_idx:<2} | AUC_above: {metrics['AUC_above']:.3f} | Max Accuracy: {metrics['max_acc']:.2f}") 
 
     grid_results_summary.append(metrics)
 
@@ -67,5 +74,5 @@ print(summary_df.sort_values(by="AUC_above", ascending=False))
 
 import datetime
 timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-file_path = f"{GS_folder}/GS_{timestamp}.csv"
+file_path = f"{GS_folder}/GS_{timestamp}_{grid_run_id}.csv"
 summary_df.to_csv(file_path, index=False)

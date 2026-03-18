@@ -1,4 +1,5 @@
 from script_handlers.config_handler import Configuration
+from script_handlers.path_manager import build_subject_file, build_group_file
 import pandas as pd
 from mne.decoding import SlidingEstimator, GeneralizingEstimator, cross_val_multiscore, LinearModel
 from sklearn.model_selection import LeaveOneGroupOut
@@ -19,11 +20,9 @@ from sklearn.preprocessing import FunctionTransformer
 from sklearn.preprocessing import LabelEncoder
 
 class SingleTimePointCNN(nn.Module):
-    def __init__(self, n_classes=2):
+    def __init__(self, n_classes=2, out_chans=16, inner_features=8):
         super(SingleTimePointCNN, self).__init__()
 
-        out_chans = 16
-        inner_features = 8
         # Input shape from MNE SlidingEstimator will be (batch_size, n_features).
         # 1D Convolution treating the features (channels or channels*freqs) as the sequence.
         self.conv1 = nn.Conv1d(in_channels=1, out_channels=out_chans, kernel_size=3, padding=1)
@@ -92,12 +91,16 @@ class AnalysisHandler:
 
         elif self.config.classifier_type.lower() == "cnn":
             cnn_model = NeuralNetClassifier(
-                SingleTimePointCNN(n_classes=self.config.class_per_condition[self.config.test_condition]),
+                SingleTimePointCNN(
+                    n_classes=self.config.class_per_condition[self.config.test_condition],
+                    out_chans=self.config.cnn_out_chans,
+                    inner_features=self.config.cnn_inner_features,
+                ),
                 criterion=nn.CrossEntropyLoss,
                 optimizer=torch.optim.Adam,
-                lr=0.01,
-                max_epochs=20,
-                batch_size=32,
+                lr=self.config.cnn_lr,
+                max_epochs=self.config.cnn_max_epochs,
+                batch_size=self.config.cnn_batch_size,
                 train_split=None, # Disable internal Skorch validation to let sklearn handle CV
                 iterator_train__shuffle=True,
                 verbose=0, # Keeps the console clean during SlidingEstimator
@@ -205,14 +208,17 @@ class AnalysisHandler:
         return time_decod
     
     def _save_sliding_estimator(self, time_decod, subject_id):
-        np.save(
-            file=f"{self.config.results_path}/S{subject_id}_sliding_estimator.npy",
-            arr=time_decod
-        )
+        output_file = build_subject_file(self.config.results_path, subject_id, "sliding_estimator.npy", create_dir=True)
+        np.save(file=output_file, arr=time_decod)
     
     def _load_sliding_estimator(self, subject_id):
-        if self.config.DBG: print(f"\nLoading sliding estimator from: {self.config.results_path}/S{subject_id}_sliding_estimator.npy")
-        return np.load(f"{self.config.results_path}/S{subject_id}_sliding_estimator.npy", allow_pickle=True).item()
+        path = build_subject_file(self.config.results_path, subject_id, "sliding_estimator.npy")
+        if self.config.DBG: print(f"\nLoading sliding estimator from: {path}")
+        if path.exists():
+            return np.load(path, allow_pickle=True).item()
+
+        legacy_path = f"{self.config.results_path}/S{subject_id}_sliding_estimator.npy"
+        return np.load(legacy_path, allow_pickle=True).item()
 
     def format_results(self, scores, times, subject_id):
         res_df = pd.DataFrame({
@@ -257,10 +263,8 @@ class AnalysisHandler:
             # storing the decoding scores (average across CV folds handled in 'run_decoding()' function) for the current channel
             sensors_scores[:, ch_idx] = this_channel_scores
 
-        np.save(
-            file=f"{self.config.results_path}/S{subject}_sensors_contribution.npy",
-            arr=sensors_scores
-        )
+        output_file = build_subject_file(self.config.results_path, subject, "sensors_contribution.npy", create_dir=True)
+        np.save(file=output_file, arr=sensors_scores)
 
         return sensors_scores
 
@@ -272,7 +276,12 @@ class AnalysisHandler:
         # )
     
     def _load_adjacent_sensors_scores(self, subject):
-        return np.load(f"{self.config.results_path}/S{subject}_sensors_contribution.npy")
+        path = build_subject_file(self.config.results_path, subject, "sensors_contribution.npy")
+        if path.exists():
+            return np.load(path)
+
+        legacy_path = f"{self.config.results_path}/S{subject}_sensors_contribution.npy"
+        return np.load(legacy_path)
     
     def run_temporal_generalization(self, epochs, subject, force_recompute=False):
 
@@ -315,15 +324,18 @@ class AnalysisHandler:
 
         mean_time_gen_scores = time_gen_scores.mean(axis=0)
 
-        np.save(
-            file=f"{self.config.results_path}/S{subject}_generalization_scores.npy",
-            arr=mean_time_gen_scores
-        )
+        output_file = build_subject_file(self.config.results_path, subject, "generalization_scores.npy", create_dir=True)
+        np.save(file=output_file, arr=mean_time_gen_scores)
 
         return mean_time_gen_scores
     
     def _load_generalization_scores(self, subject):
-        return np.load(f"{self.config.results_path}/S{subject}_generalization_scores.npy")
+        path = build_subject_file(self.config.results_path, subject, "generalization_scores.npy")
+        if path.exists():
+            return np.load(path)
+
+        legacy_path = f"{self.config.results_path}/S{subject}_generalization_scores.npy"
+        return np.load(legacy_path)
 
     def run_GROUP_temporal_generalization(self, all_epochs_list):
         multi_class = False if self.config.class_per_condition[self.config.test_condition] == 2 else True
@@ -363,9 +375,7 @@ class AnalysisHandler:
 
         mean_time_gen_scores = time_gen_scores.mean(axis=0)
 
-        np.save(
-            file=f"{self.config.results_path}/GROUP_generalization_scores.npy",
-            arr=mean_time_gen_scores
-        )
+        output_file = build_group_file(self.config.results_path, "generalization_scores.npy", create_dir=True)
+        np.save(file=output_file, arr=mean_time_gen_scores)
 
         return mean_time_gen_scores

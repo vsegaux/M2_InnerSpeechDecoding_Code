@@ -18,10 +18,10 @@ from lib.data_extractions import (
     extract_subject_from_bdf,
     get_events_from_raw,
 )
-from lib.utils import sub_name, ensure_dir
 from lib.AdHoc_modification import (
     adhoc_subject_3,
 )
+from script_handlers.path_manager import build_subject_session_file
 
 from lib.data_extractions import extract_report
 from pathlib import Path
@@ -79,14 +79,12 @@ class PreProcessingHandler:
         return rawdata
     
     def get_raw_filtered(self, subject, session, updated_name):
-        file_path = self.config.data_dir / (sub_name(subject) + "/ses-0" + str(session))
-        file_name = file_path / (sub_name(subject) + "_ses-0" + str(session) + updated_name)
+        file_name = build_subject_session_file(self.config.data_dir, subject, session, updated_name)
         if self.config.DBG: print(f"Loading updated raw data from {file_name}")
         return mne.io.read_raw(file_name, preload=True, verbose="WARNING")
     
     def get_annotattions_and_bads(self, subject, session):
-        file_path = self.config.data_dir / (sub_name(subject) + "/ses-0" + str(session))
-        file_name = file_path / (sub_name(subject) + "_ses-0" + str(session) + "_annotations_and_bads.npy")
+        file_name = build_subject_session_file(self.config.data_dir, subject, session, "_annotations_and_bads.npy")
         if self.config.DBG: print(f"Loading annotations and bads from {file_name}")
         data = np.load(file_name, allow_pickle=True).item()
         return data["annotations"], data["bads"]
@@ -132,7 +130,9 @@ class PreProcessingHandler:
         bads_str = ", ".join(rawdata.info["bads"])
         line_to_write = f"Subj{subject}, Block{session}: [{bads_str}]\n"
 
-        with open('inspected_baddies.txt', 'a') as f:
+        log_file = Path(self.config.save_dir) / "inspected_baddies.txt"
+
+        with open(log_file, 'a') as f:
                 f.write(line_to_write)
        
         return rawdata
@@ -149,7 +149,9 @@ class PreProcessingHandler:
         bads_str = ", ".join(rawdata.info["bads"])
         line_to_write = f"Subj{subject}, Block{session}: [{bads_str}]\n"
 
-        with open('automatic_baddies.txt', 'a') as f:
+        log_file = Path(self.config.save_dir) / "automatic_baddies.txt"
+
+        with open(log_file, 'a') as f:
                 f.write(line_to_write)
        
         return rawdata
@@ -184,14 +186,12 @@ class PreProcessingHandler:
         return rawdata
 
     def save_updated_raw(self, rawdata: mne.io.Raw, subject, session, updated_file_name):
-        file_path = self.config.data_dir / (sub_name(subject) + "/ses-0" + str(session))
-        file_name = file_path / (sub_name(subject) + "_ses-0" + str(session) + updated_file_name)
+        file_name = build_subject_session_file(self.config.data_dir, subject, session, updated_file_name)
         print(f"Saving updated raw data at {file_name}")
         rawdata.save(file_name, fmt="double", split_size="2GB", overwrite=True)
 
     def save_annotations_and_bads(self, rawdata: mne.io.Raw, subject, session):
-        file_path = self.config.data_dir / (sub_name(subject) + "/ses-0" + str(session))
-        file_name = file_path / (sub_name(subject) + "_ses-0" + str(session) + "_annotations_and_bads.npy")
+        file_name = build_subject_session_file(self.config.data_dir, subject, session, "_annotations_and_bads.npy")
         if self.config.DBG: print(f"Saving annotations and bads at {file_name}")
         annotations = rawdata.annotations
         bads = rawdata.info['bads']
@@ -577,11 +577,7 @@ class PreProcessingHandler:
         if 3 in self.config.subjects: adhoc_subject_3(root_dir=self.config.save_dir)
 
     def get_ica_folder_and_file_name(self, subject, session, file_suffix):
-        file_path = Path(self.config.ica_dir) / (sub_name(subject) + "/ses-0" + str(session))
-        ensure_dir(str(file_path))
-        return file_path / (sub_name(subject) + "_ses-0" + str(session) + file_suffix)
+        return build_subject_session_file(self.config.ica_dir, subject, session, file_suffix, create_dir=True)
 
     def handle_folder_and_file_name(self, subject, session, file_suffix):
-        file_path = Path(self.config.save_dir) / (sub_name(subject) + "/ses-0" + str(session))
-        ensure_dir(str(file_path))
-        return file_path / (sub_name(subject) + "_ses-0" + str(session) + file_suffix)
+        return build_subject_session_file(self.config.save_dir, subject, session, file_suffix, create_dir=True)

@@ -1,9 +1,10 @@
 from dataclasses import dataclass, field, fields
-from typing import List, Optional
+from typing import Dict, List, Optional, Tuple
 import json
 import itertools
 from pathlib import Path
 from lib.utils import ensure_dir
+from script_handlers.path_manager import build_config_fingerprint
 
 @dataclass
 class Configuration:
@@ -27,6 +28,27 @@ class Configuration:
     cv_folds: int = 4
     pca_components: Optional[float] = None # [0, 1], the amount of variance that needs to be explained is greater than the percentage specified
     hilbert: bool = True
+
+    # TFR parameters
+    tfr_method: str = "morlet"
+    tfr_fmin: float = 4.0
+    tfr_fmax: float = 40.0
+    tfr_baseline: Optional[Tuple[float, float]] = (-0.5, 0)
+    tfr_baseline_mode: str = "ratio"
+    tfr_decim: int = 1
+    tfr_n_jobs: int = 8
+    tfr_freq_bands: Dict[str, Tuple[float, float]] = field(default_factory=lambda: {
+        "Theta": (4, 7),
+        "Alpha": (8, 13),
+        "Beta": (14, 31),
+    })
+
+    # CNN parameters
+    cnn_out_chans: int = 16
+    cnn_inner_features: int = 8
+    cnn_lr: float = 0.01
+    cnn_max_epochs: int = 20
+    cnn_batch_size: int = 32
     
     save_fig: bool = True
     data_path: Path = Path("./data")
@@ -37,6 +59,7 @@ class Configuration:
     eeg_layout: str = "biosemi128"
 
     DBG: bool = False
+    config_fingerprint: str = ""
 
     class_per_condition: dict = field(default_factory=lambda: {
         "PUD": 2,
@@ -47,9 +70,40 @@ class Configuration:
         "IUDLR": 4,
     })
 
+    def _build_results_folder_name(self) -> str:
+        parts = [self.test_condition, self.test_type, self.classifier_type]
+        print(parts)
+        input()
+
+        if self.pca_components is not None:
+            parts.append(f"PCA{self.pca_components}")
+        if self.hilbert:
+            parts.append("hilbert")
+        if self.avg_n_trials is not None:
+            parts.append(f"AVG{self.avg_n_trials}")
+        if self.logistic_C is not None:
+            parts.append(f"LOG_C{self.logistic_C}")
+        if self.logistic_penalty is not None:
+            parts.append(f"LOG_PEN{self.logistic_penalty}")
+        if self.logistic_class_weight is not None:
+            parts.append(f"LOG_CLASS_WEIGHT{self.logistic_class_weight}")
+
+        return "__".join(str(p) for p in parts if str(p) != "")
+
+    def _build_fingerprint(self) -> str:
+        return build_config_fingerprint(
+            config_dict=self.__dict__,
+            ignored_keys={"results_path", "res_folder_name_base", "config_fingerprint", "class_per_condition"},
+            length=10,
+        )
+
     def __post_init__(self):
-        self.res_folder_name_base = f"{self.test_condition}_{self.test_type}_{self.classifier_type}_{f"PCA {str(self.pca_components)}" if self.pca_components is not None else ""}_{"hilbert" if self.hilbert else ""}_{f"AVG{self.avg_n_trials}" if self.avg_n_trials is not None else""}_{f"LOG_C{self.logistic_C}" if self.logistic_C is not None else""}_{f"LOG_PEN{self.logistic_penalty}" if self.logistic_penalty is not None else""}_{f"LOG_CLASS_WEIGHT{self.logistic_class_weight}" if self.logistic_class_weight is not None else""}"
+        if isinstance(self.tfr_baseline, list):
+            self.tfr_baseline = tuple(self.tfr_baseline)
+
+        self.res_folder_name_base = self._build_results_folder_name()
         self.results_path = Path(self.results_path, self.data_type or "", self.res_folder_name_base)
+        self.config_fingerprint = self._build_fingerprint()
         if self.DBG: print(f"\nCreating result folder: {self.results_path}")
         ensure_dir(self.results_path)
         self.to_json(self.results_path / "config.json")
@@ -71,6 +125,17 @@ class Configuration:
     def from_json(file_path: str):
         with open(file_path, 'r') as f:
             data = json.load(f)
+
+        # JSON lists become tuples where needed for type consistency.
+        if "tfr_baseline" in data and data["tfr_baseline"] is not None:
+            data["tfr_baseline"] = tuple(data["tfr_baseline"])
+
+        if "tfr_freq_bands" in data and data["tfr_freq_bands"] is not None:
+            data["tfr_freq_bands"] = {
+                k: tuple(v) if isinstance(v, list) else v
+                for k, v in data["tfr_freq_bands"].items()
+            }
+
         return Configuration(**data)
 
     def to_json(self, file_path: str):
@@ -127,12 +192,21 @@ class PreProcessingConfiguration:
     ica_random_state: int = 23
 
     DBG: bool = False
+    config_fingerprint: str = ""
+
+    def _build_fingerprint(self) -> str:
+        return build_config_fingerprint(
+            config_dict=self.__dict__,
+            ignored_keys={"save_dir", "folder_name_base", "config_fingerprint"},
+            length=10,
+        )
 
     def __post_init__(self):
         self.folder_name_base = f"LC{self.low_cut}_HC{self.high_cut}_Notch_{self.notch_bool}_DS{self.ds_rate}_ICA{self.ica_bool}_Baseline{self.baseline_bool}"
         # TODO: manage ICA better
         # TODO: manage baseline
         self.save_dir = Path(self.save_dir) / self.folder_name_base
+        self.config_fingerprint = self._build_fingerprint()
         if self.DBG: print(f"\nCreating result folder: {self.save_dir}")
         ensure_dir(self.save_dir)
         self.to_json(self.save_dir / "config.json")

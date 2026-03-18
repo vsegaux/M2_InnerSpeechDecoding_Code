@@ -7,8 +7,8 @@ import seaborn as sns
 from pathlib import Path
 import numpy as np
 from lib.utils import ensure_dir
-import datetime
 import mne
+from script_handlers.path_manager import build_subject_file, build_group_file, build_run_id
 from mne.decoding import get_coef
 from scipy.ndimage import gaussian_filter
 from mne.stats import spatio_temporal_cluster_1samp_test
@@ -17,7 +17,17 @@ from scipy.spatial.distance import cosine
 class ResultsHandler:
     def __init__(self, config: Configuration):
         self.config = config
+        self.run_id = build_run_id("res")
         sns.set_theme(style="ticks")
+
+    def _figures_dir(self) -> Path:
+        save_dir = Path(self.config.results_path) / "figures"
+        ensure_dir(save_dir)
+        return save_dir
+
+    def _figure_name(self, stem: str) -> str:
+        fingerprint = getattr(self.config, "config_fingerprint", "nohash")
+        return f"{stem}_{fingerprint}_{self.run_id}.png"
 
     def plot_group_results(self, df):
         fig, ax = plt.subplots(1, figsize=(12, 6))
@@ -58,12 +68,8 @@ class ResultsHandler:
         plt.close()
 
     def _save_plot(self, fig):
-        save_dir = Path(self.config.results_path) / "figures"
-        ensure_dir(save_dir)
-        
-        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        filename = f"decoding_acc_over_time_{timestamp}.png"
-        path = save_dir / filename
+        save_dir = self._figures_dir()
+        path = save_dir / self._figure_name("decoding_acc_over_time")
         
         if self.config.DBG: print(f"\nSaving figure to: {path}")
         fig.savefig(path, dpi=200)
@@ -106,16 +112,30 @@ class ResultsHandler:
         return {
         # configuration
         "run": run_idx,
+        "run_id": self.run_id,
+        "config_fingerprint": getattr(self.config, "config_fingerprint", None),
         "condition": self.config.test_condition,
         "data_type": self.config.data_type,
+        "test_type": self.config.test_type,
         "classifier": self.config.classifier_type,
         "logistic_penalty": self.config.logistic_penalty,
         "logistic_C": self.config.logistic_C,
         "logistic_class_weight": self.config.logistic_class_weight,
+        "cnn_out_chans": self.config.cnn_out_chans,
+        "cnn_inner_features": self.config.cnn_inner_features,
+        "cnn_lr": self.config.cnn_lr,
+        "cnn_max_epochs": self.config.cnn_max_epochs,
+        "cnn_batch_size": self.config.cnn_batch_size,
         "pca": self.config.pca_components,
         "cv_folds": self.config.cv_folds,
         "hilbert": self.config.hilbert,
         "avg_n_trials": self.config.avg_n_trials,
+        "tfr_method": self.config.tfr_method,
+        "tfr_fmin": self.config.tfr_fmin,
+        "tfr_fmax": self.config.tfr_fmax,
+        "tfr_baseline": self.config.tfr_baseline,
+        "tfr_baseline_mode": self.config.tfr_baseline_mode,
+        "tfr_decim": self.config.tfr_decim,
         # Results
         "baseline_acc_std": baseline_acc_std,
         "baseline_max_acc": baseline_max_acc,
@@ -166,24 +186,26 @@ class ResultsHandler:
         return patterns
     
     def _save_sensor_contrib_MNE(self,patterns, fig, subject):
-        save_dir = Path(self.config.results_path) / "figures"
-        ensure_dir(save_dir)
-        
-        filename = f"S{subject}_sensor_contrib_patterns.png"
-        path = save_dir / filename
+        save_dir = self._figures_dir()
+        path = save_dir / self._figure_name(f"S{int(subject):02d}_sensor_contrib_patterns" if str(subject).isdigit() else f"{subject}_sensor_contrib_patterns")
         
         if self.config.DBG: print(f"\nSaving figure to: {path}")
         fig.savefig(path, dpi=200)
 
-        patterns_filename = f"S{subject}_sensor_contrib_MNE_patterns.npy"
-        path = Path(self.config.results_path) / patterns_filename
-        np.save(path, patterns)
+        if str(subject).isdigit():
+            pattern_path = build_subject_file(self.config.results_path, int(subject), "sensor_contrib_MNE_patterns.npy", create_dir=True)
+        else:
+            pattern_path = build_group_file(self.config.results_path, "sensor_contrib_MNE_patterns.npy", create_dir=True)
+        np.save(pattern_path, patterns)
     
     def _load_sensor_contrib_MNE(self, subject):
-        patterns_filename = f"S{subject}_sensor_contrib_MNE_patterns.npy"
-        path = Path(self.config.results_path) / patterns_filename
+        path = build_subject_file(self.config.results_path, subject, "sensor_contrib_MNE_patterns.npy")
         if self.config.DBG: print(f"\nLoading sensor contribution patterns from: {path}")
-        return np.load(path)
+        if path.exists():
+            return np.load(path)
+
+        legacy_path = Path(self.config.results_path) / f"S{subject}_sensor_contrib_MNE_patterns.npy"
+        return np.load(legacy_path)
 
     def average_rotation_angles(self, angles_list, times):
         stacked_angles = np.stack(angles_list, axis=0) # (n_subjects, n_times, n_times)
@@ -292,11 +314,8 @@ class ResultsHandler:
         return angle_matrix
     
     def _save_rotation_angles(self, fig, subject):
-        save_dir = Path(self.config.results_path) / "figures"
-        ensure_dir(save_dir)
-        
-        filename = f"S{subject}_rotation_angles.png"
-        path = save_dir / filename
+        save_dir = self._figures_dir()
+        path = save_dir / self._figure_name(f"S{int(subject):02d}_rotation_angles" if str(subject).isdigit() else f"{subject}_rotation_angles")
         
         if self.config.DBG: print(f"\nSaving figure to: {path}")
         fig.savefig(path, dpi=200)
@@ -341,11 +360,8 @@ class ResultsHandler:
 
         # plt.show()
         # save figures
-        ensure_dir(f"{self.config.results_path}/figures/")
-        fig.savefig(
-            fname=f"{self.config.results_path}/figures/SAVERAGE_generalization_matrix_with_p_value.png",
-            dpi=200, facecolor="white", transparent=False
-        )
+        save_path = self._figures_dir() / self._figure_name("GROUP_generalization_matrix_with_p_value")
+        fig.savefig(fname=save_path, dpi=200, facecolor="white", transparent=False)
 
     def plot_TGM(self, subject, time_gen_avg_scores, epochs: mne.Epochs = None, group_str=None):
 
@@ -412,11 +428,9 @@ class ResultsHandler:
         # polishing the layout
         plt.tight_layout()
 
-        ensure_dir(f"{self.config.results_path}/figures/")
-        fig.savefig(
-            fname=f"{self.config.results_path}/figures/{group_str if group_str is not None else f"S{subject}"}_generalization_matrix.png",
-            dpi=200, facecolor="white", transparent=False
-        )
+        label = group_str if group_str is not None else f"S{int(subject):02d}"
+        save_path = self._figures_dir() / self._figure_name(f"{label}_generalization_matrix")
+        fig.savefig(fname=save_path, dpi=200, facecolor="white", transparent=False)
 
         plt.close(fig)
 
@@ -469,10 +483,7 @@ class ResultsHandler:
         cbar.set_yticklabels([f"{tick:.2f}" for tick in np.linspace(chance_threshold, 0.75, 7)])
 
         # saving the plot
-        ensure_dir(f"{self.config.results_path}/figures/")
-        fig.savefig(
-            fname=f"{self.config.results_path}/figures/S{subject}_sensors_contribution_to_decoding_norm.png",
-            dpi=200, facecolor="white", transparent=False
-        )
+        save_path = self._figures_dir() / self._figure_name(f"S{int(subject):02d}_sensors_contribution_to_decoding_norm")
+        fig.savefig(fname=save_path, dpi=200, facecolor="white", transparent=False)
 
         plt.close(fig)
