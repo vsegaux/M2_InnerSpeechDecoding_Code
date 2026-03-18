@@ -7,7 +7,7 @@
     "stim_offset": 0.5,
     "t_start": -0.5,
     "t_end": 2.0,
-    "classifier_type": ["logistic", "lda", "svm"],
+    "classifier_type": ["logistic"],
     "logistic_C": [1.0],
     "logistic_penalty": ["l2"],
     "logistic_class_weight": ["balanced"],

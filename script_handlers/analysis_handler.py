@@ -12,6 +12,42 @@ from sklearn.pipeline import make_pipeline
 import numpy as np
 import mne
 
+import torch
+import torch.nn as nn
+from skorch import NeuralNetClassifier
+from sklearn.preprocessing import FunctionTransformer
+from sklearn.preprocessing import LabelEncoder
+
+class SingleTimePointCNN(nn.Module):
+    def __init__(self, n_classes=2):
+        super(SingleTimePointCNN, self).__init__()
+
+        out_chans = 16
+        inner_features = 8
+        # Input shape from MNE SlidingEstimator will be (batch_size, n_features).
+        # 1D Convolution treating the features (channels or channels*freqs) as the sequence.
+        self.conv1 = nn.Conv1d(in_channels=1, out_channels=out_chans, kernel_size=3, padding=1)
+        self.relu = nn.ReLU()
+        
+        # Adaptive pooling to not worry about sizes
+        self.pool = nn.AdaptiveMaxPool1d(inner_features)
+        
+        self.fc = nn.Linear(out_chans * inner_features, n_classes)
+
+    def forward(self, x):
+        # We need to add a channel dimension for Conv1d: (batch, channels, length)
+        x = x.unsqueeze(1) 
+        
+        x = self.conv1(x)
+        x = self.relu(x)
+        x = self.pool(x)
+        
+        # Flatten
+        x = x.view(x.size(0), -1) 
+        x = self.fc(x)
+        
+        return x
+
 class AnalysisHandler:
     def __init__(self, config: Configuration):
         self.config = config
@@ -26,7 +62,9 @@ class AnalysisHandler:
 
         multi_class = False if self.config.class_per_condition[self.config.test_condition] == 2 else True
 
-        steps = [StandardScaler()]
+        cast_to_float32 = FunctionTransformer(lambda X: X.astype(np.float32), validate=False)
+
+        steps = [StandardScaler(), cast_to_float32]
 
         if self.config.pca_components is not None:
             steps.append(PCA(n_components=self.config.pca_components))
@@ -51,6 +89,22 @@ class AnalysisHandler:
 
         elif self.config.classifier_type.lower() == "lda":
             steps.append(LinearModel(LinearDiscriminantAnalysis(solver="svd")))
+
+        elif self.config.classifier_type.lower() == "cnn":
+            cnn_model = NeuralNetClassifier(
+                SingleTimePointCNN(n_classes=self.config.class_per_condition[self.config.test_condition]),
+                criterion=nn.CrossEntropyLoss,
+                optimizer=torch.optim.Adam,
+                lr=0.01,
+                max_epochs=20,
+                batch_size=32,
+                train_split=None, # Disable internal Skorch validation to let sklearn handle CV
+                iterator_train__shuffle=True,
+                verbose=0, # Keeps the console clean during SlidingEstimator
+                device='cuda' if torch.cuda.is_available() else 'cpu'
+            )
+            # Not wrapped in LinearModel (TODO: adapt later sensor contrib/patterns etc...)
+            steps.append(cnn_model)
 
         else:
             raise ValueError(f"Unsupported classifier: {self.config.classifier_type}")
@@ -89,6 +143,7 @@ class AnalysisHandler:
                 X = data_obj.get_data()
 
         y = data_obj.events[:, -1]
+        y = LabelEncoder().fit_transform(y)
         
         if self.config.DBG: print(f"\nStarting time decoding with classifier: {self.config.classifier_type.upper()}")
         
@@ -134,6 +189,7 @@ class AnalysisHandler:
             X = epochs.get_data()
 
         y = epochs.events[:, -1]
+        y = LabelEncoder().fit_transform(y)
         
         if self.config.DBG: print(f"\nStarting time decoding with classifier: {self.config.classifier_type.upper()}")
         
@@ -244,6 +300,7 @@ class AnalysisHandler:
             X = epochs.get_data()
 
         y = epochs.events[:, -1]
+        y = LabelEncoder().fit_transform(y)
         
         if self.config.DBG: print(f"\nStarting time generalization with classifier: {self.config.classifier_type.upper()}")
         
@@ -292,6 +349,8 @@ class AnalysisHandler:
         X = np.concatenate(X_list, axis=0)
         y = np.concatenate(y_list, axis=0)
         groups = np.concatenate(groups_list, axis=0)
+
+        y = LabelEncoder().fit_transform(y)
 
         time_gen = GeneralizingEstimator(
             self.pipeline, 
