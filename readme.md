@@ -1,10 +1,5 @@
 # TODO
-LUNDI 16/03 14H
-    - Algo de detection d'onsets à revoir?
-    - Généralisation avec Onsets (_2 pour ceux discutés par mail; _retry pour ceux avec une version 'corrigée' des calculs d'onsets (seuils, fenetre, durée...))
-    - Rotation angles à regarder?
-    - 
-
+Mercredi 25 - 16h
 
 - Vérifier code stats()
 - M-CCA pour aligner les participants entre eux (Overt d'abord)
@@ -13,16 +8,6 @@ LUNDI 16/03 14H
     - Se limiter à certains capteurs (à définir/justifier)
     - Utiliser d'autres decodeurs (àvoir selon puissance de calcul dispo) -> CNN de "Dirani & Pylkänen - 2024"
 - Deepdive into Xie et al.
-
-- Rotation angle: faire varier la régularisation+voir impact sur matrices
-
-- 1. EMG ne garder que les onsets "bien" calculés? + strict sur les thresholds (réduire la fenetre de recherche aussi)
-    - afficher onset en fonction de epoch pour chaque sujet, pour voir les tendances
-
-    - Si pas mieux -> oublier les onsets..!
-- aligner sur les onsets moyens (par session, par participant)? -> regression de la courbe onsets/epoch par sujet?
-
-
 
 
 # PreProcessing pipeline
@@ -147,4 +132,7 @@ To display the arborescence of a repository (current in the following example), 
 cmd //c tree //F .
 ```
 
-
+To delete files based on their name, recursively (remove '-delete' to just list them):
+```bash
+find . -name "*.h5" -type f -delete
+```

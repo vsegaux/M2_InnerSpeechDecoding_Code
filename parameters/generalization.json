@@ -13,7 +13,7 @@
     "cv_folds": 4,
     "pca_components": null,
     "hilbert": true,
-    "avg_n_trials": 5,
+    "avg_n_trials": null,
     "save_fig": true,
     "data_path": "./ds003626",
     "data_type": "LC1_HC40_Notch_True_DS4_ICATrue_BaselineTrue_NO_EMG_ICA",

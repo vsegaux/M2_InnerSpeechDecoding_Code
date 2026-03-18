@@ -20,6 +20,14 @@ class EEGDataLoader:
             "visualised/right": 32, "visualised/left": 33
         }
 
+        self.fbands = {
+            "Theta": (4, 7),
+            "Alpha": (8, 13),
+            "Beta": (14, 31),
+        }
+
+        self.fmin, self.fmax = 4.0, 40.0
+
     def _get_subject_path(self, subject_id: int, session_id: int) -> Path:
         subj_str = f"sub-{str(subject_id).zfill(2)}"
         sess_str = f"ses-0{session_id}"
@@ -64,9 +72,6 @@ class EEGDataLoader:
             if self.config.DBG: print(f"\nAveraging trials ({self.config.avg_n_trials}) for subj-{subject_id}")
             combined_epochs = self._average_n_trials(combined_epochs, self.config.avg_n_trials)
 
-        if self.config.DBG: print(f"\nCropping from {self.config.t_start}s to {self.config.t_end}s for subj-{subject_id}")
-        combined_epochs = self._crop(combined_epochs)
-        
         combined_epochs = self._get_condition_epochs(combined_epochs)
         # Dropping bad epochs this late to prevent them from impacting events
         if type == "EEG":
@@ -78,6 +83,17 @@ class EEGDataLoader:
             # combined_epochs.plot_drop_log()
             drop_stats = combined_epochs.drop_log_stats()
             print(f"Subject {subject_id}: Total drop percentage: {drop_stats}%")
+
+        if self.config.test_type == "TFR":
+            # Try loading from file if it exists -> not yet, might require configuration (avg etc...):
+            # try:
+            #     combined_epochs = self.load_subject_tfr(subject_id)
+            # except FileNotFoundError:
+            # print(f"Computing TFR for subj-{subject_id}")
+            combined_epochs = self.compute_tfr_from_epochs(combined_epochs)
+
+        if self.config.DBG: print(f"\nCropping from {self.config.t_start}s to {self.config.t_end}s for subj-{subject_id}")
+        combined_epochs = self._crop(combined_epochs)
 
         return combined_epochs
     
@@ -171,3 +187,65 @@ class EEGDataLoader:
             raise ValueError(f"Unknown condition: {self.config.test_condition}\nPossible conditions are : {[key for key in condition_map.keys()]}")
             
         return epochs[target_keys]
+    
+    def compute_tfr_from_epochs(self, epochs: mne.Epochs, method: str = "morlet", baseline: tuple = (-0.5, 0), baseline_mode: str = 'ratio', picks: list = None, n_jobs: int = 8, decim: int = 1) -> mne.time_frequency.EpochsTFRArray:
+        freqs = np.linspace(self.fmin, self.fmax, int((self.fmax - self.fmin) + 1))
+        n_cycles = freqs/2
+
+        power = epochs.compute_tfr(method=method,
+                                   freqs=freqs,
+                                   n_cycles=n_cycles,
+                                   return_itc=False,
+                                   decim=decim,
+                                   average=False, # one TFR per trial
+                                   picks=picks,
+                                   n_jobs=n_jobs,
+                                   verbose=self.config.DBG,)
+
+        if baseline is not None:
+            power.apply_baseline(baseline=baseline, mode=baseline_mode, verbose=self.config.DBG)
+
+        # power shape : (n_epochs, n_channels, n_freqs, n_times)
+        # Averaging for each frequency band
+        avg_band_powers = []
+        new_freqs = []
+        for band_name, (f_min, f_max) in self.fbands.items():
+            bp_data = power.get_data(fmin=f_min, fmax=f_max)
+            # print(bp_data.shape) # (n_epochs, n_channels, n_freqs, n_times)
+            band_power_avg_freq = bp_data.mean(axis=2, keepdims=True)  # Average over frequencies
+            # print(band_power_avg_freq.shape) # (n_epochs, n_channels, 1, n_times)
+
+            # Filling with average band frequency
+            new_freqs.append(np.mean([f_min, f_max]))
+            avg_band_powers.append(band_power_avg_freq)
+
+        combined_bands = np.concatenate(avg_band_powers, axis=2)
+
+        # EpochsTFRArray behaves just like EpochsTFR, but can be initialized with numpy data:
+        combined_tfr = mne.time_frequency.EpochsTFRArray(
+            info=power.info,
+            data=combined_bands,
+            times=power.times,
+            freqs=np.array(new_freqs),
+            comment="Theta, Alpha, Beta bands",
+            method=method,
+            events=power.events,
+            event_id=power.event_id,
+            metadata=power.metadata
+        )
+
+        if self.config.DBG:
+            # print(epochs)
+            print(combined_tfr)
+        
+        return combined_tfr
+    
+    def save_subject_tfr(self, tfr: mne.time_frequency.EpochsTFRArray, subject_id: int):
+        subj_str = f"sub-{str(subject_id).zfill(2)}"
+        path_prefix = Path(self.root_dir, "derivatives", self.config.data_type or "", subj_str, f"{subj_str}_TFR")
+        tfr.save(f"{path_prefix}.h5", overwrite=True)
+    
+    def load_subject_tfr(self, subject_id: int) -> mne.time_frequency.EpochsTFRArray:
+        subj_str = f"sub-{str(subject_id).zfill(2)}"
+        path_prefix = Path(self.root_dir, "derivatives", self.config.data_type or "", subj_str, f"{subj_str}_TFR")
+        return mne.time_frequency.read_tfrs(f"{path_prefix}.h5")

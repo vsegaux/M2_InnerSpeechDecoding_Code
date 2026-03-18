@@ -57,25 +57,38 @@ class AnalysisHandler:
             
         return make_pipeline(*steps)
 
-    def run_decoding(self, epochs):
+    def run_decoding(self, data_obj):
 
         multi_class = False if self.config.class_per_condition[self.config.test_condition] == 2 else True
 
-        if self.config.hilbert == True:
-            if self.config.DBG: print(f"\nApplying Hilbert transform")
-            epochs = epochs.apply_hilbert(picks=None,
-                                          n_jobs=-1,
-                                          n_fft=None,
-                                          verbose=False)
-            X_complex = epochs.get_data()
-            real_part = np.real(X_complex)
-            imag_part = np.imag(X_complex)
-
-            X = np.concatenate([real_part, imag_part], axis=1)
+        is_tfr = hasattr(data_obj, 'freqs') # TFR objects have a 'freqs' attribute
+        
+        if is_tfr:
+            if self.config.DBG: print(f"\nExtracting and reshaping TFR data for decoding")
+            X_raw = data_obj.get_data() # Shape: (n_epochs, n_channels, n_freqs, n_times)
+            
+            # Extract dimensions
+            n_epochs, n_channels, n_freqs, n_times = X_raw.shape
+            
+            # Reshape to 3D for SlidingEstimator: (n_epochs, n_channels * n_freqs, n_times)
+            X = X_raw.reshape(n_epochs, n_channels * n_freqs, n_times)
+            
         else:
-            X = epochs.get_data()
+            if self.config.hilbert == True:
+                if self.config.DBG: print(f"\nApplying Hilbert transform")
+                data_obj = data_obj.apply_hilbert(picks=None,
+                                            n_jobs=-1,
+                                            n_fft=None,
+                                            verbose=False)
+                X_complex = data_obj.get_data()
+                real_part = np.real(X_complex)
+                imag_part = np.imag(X_complex)
 
-        y = epochs.events[:, -1]
+                X = np.concatenate([real_part, imag_part], axis=1)
+            else:
+                X = data_obj.get_data()
+
+        y = data_obj.events[:, -1]
         
         if self.config.DBG: print(f"\nStarting time decoding with classifier: {self.config.classifier_type.upper()}")
         

@@ -11,6 +11,7 @@ class Configuration:
     subjects: List[int] = field(default_factory=lambda: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
     sessions: List[int] = field(default_factory=lambda: [1, 2, 3])
     test_condition: str = "PUD"  # Options: PUD, PLR, IUD, ILR, PUDLR, IUDLR
+    test_type: str = "TIME" # Or "TFR" for time-freq
     
     stim_onset: float = 0
     stim_offset: float = 0.5
@@ -47,7 +48,7 @@ class Configuration:
     })
 
     def __post_init__(self):
-        self.res_folder_name_base = f"{self.test_condition}_{self.classifier_type}_{f"PCA {str(self.pca_components)}" if self.pca_components is not None else ""}_{"hilbert" if self.hilbert else ""}_{f"AVG{self.avg_n_trials}" if self.avg_n_trials is not None else""}_{f"LOG_C{self.logistic_C}" if self.logistic_C is not None else""}_{f"LOG_PEN{self.logistic_penalty}" if self.logistic_penalty is not None else""}_{f"LOG_CLASS_WEIGHT{self.logistic_class_weight}" if self.logistic_class_weight is not None else""}"
+        self.res_folder_name_base = f"{self.test_condition}_{self.test_type}_{self.classifier_type}_{f"PCA {str(self.pca_components)}" if self.pca_components is not None else ""}_{"hilbert" if self.hilbert else ""}_{f"AVG{self.avg_n_trials}" if self.avg_n_trials is not None else""}_{f"LOG_C{self.logistic_C}" if self.logistic_C is not None else""}_{f"LOG_PEN{self.logistic_penalty}" if self.logistic_penalty is not None else""}_{f"LOG_CLASS_WEIGHT{self.logistic_class_weight}" if self.logistic_class_weight is not None else""}"
         self.results_path = Path(self.results_path, self.data_type or "", self.res_folder_name_base)
         if self.DBG: print(f"\nCreating result folder: {self.results_path}")
         ensure_dir(self.results_path)

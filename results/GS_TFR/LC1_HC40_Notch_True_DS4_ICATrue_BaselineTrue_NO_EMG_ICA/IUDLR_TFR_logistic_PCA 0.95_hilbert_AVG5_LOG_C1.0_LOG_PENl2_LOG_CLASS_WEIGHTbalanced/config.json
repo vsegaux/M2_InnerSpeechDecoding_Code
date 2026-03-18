@@ -1,0 +1,23 @@
+{
+    "test_condition": "IUDLR",
+    "test_type": "TFR",
+    "stim_onset": 0,
+    "stim_offset": 0.5,
+    "t_start": -0.5,
+    "t_end": 2.0,
+    "avg_n_trials": 5,
+    "classifier_type": "logistic",
+    "logistic_C": 1.0,
+    "logistic_penalty": "l2",
+    "logistic_class_weight": "balanced",
+    "cv_folds": 4,
+    "pca_components": 0.95,
+    "hilbert": true,
+    "save_fig": true,
+    "data_path": "./ds003626",
+    "results_path": "results\\GS_TFR\\LC1_HC40_Notch_True_DS4_ICATrue_BaselineTrue_NO_EMG_ICA\\IUDLR_TFR_logistic_PCA 0.95_hilbert_AVG5_LOG_C1.0_LOG_PENl2_LOG_CLASS_WEIGHTbalanced",
+    "res_folder_name_base": "IUDLR_TFR_logistic_PCA 0.95_hilbert_AVG5_LOG_C1.0_LOG_PENl2_LOG_CLASS_WEIGHTbalanced",
+    "data_type": "LC1_HC40_Notch_True_DS4_ICATrue_BaselineTrue_NO_EMG_ICA",
+    "eeg_layout": "biosemi128",
+    "DBG": false
+}
