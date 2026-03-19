@@ -19,6 +19,7 @@ from skorch import NeuralNetClassifier
 from sklearn.preprocessing import FunctionTransformer
 from sklearn.preprocessing import LabelEncoder
 
+# TODO: Inspect potential memory leak with CNN classifier.
 class SingleTimePointCNN(nn.Module):
     def __init__(self, n_classes=2, out_chans=16, inner_features=8):
         super(SingleTimePointCNN, self).__init__()

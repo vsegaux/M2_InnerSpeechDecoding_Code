@@ -85,7 +85,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("cfg_path", type=str)
     parser.add_argument("--tfr", action="store_true", help="Compute TFR")
-    parser.add_argument("--dry-run", action="store_true", help="Validate inputs and print resolved output paths without processing")
     args = parser.parse_args()
 
     print(f"Loading configuration file from file: {args.cfg_path}")

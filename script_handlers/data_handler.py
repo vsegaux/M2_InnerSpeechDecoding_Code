@@ -5,6 +5,11 @@ from script_handlers.config_handler import Configuration
 from script_handlers.path_manager import format_subject, format_session
 import math
 import pandas as pd
+import hashlib
+import json
+from typing import Optional
+from lib.utils import ensure_dir
+import matplotlib.pyplot as plt
 
 class EEGDataLoader:
     def __init__(self, config: Configuration):
@@ -21,19 +26,69 @@ class EEGDataLoader:
             "visualised/right": 32, "visualised/left": 33
         }
 
+        self.condition_map = {
+            "PUD": ["pronounced/up", "pronounced/down"],
+            "PLR": ["pronounced/left", "pronounced/right"],
+            "IUD": ["inner/up", "inner/down"],
+            "ILR": ["inner/left", "inner/right"],
+            "PUDLR": ["pronounced/up", "pronounced/down", "pronounced/right", "pronounced/left"],
+            "IUDLR": ["inner/up", "inner/down", "inner/right", "inner/left"]
+        }
+
         self.fbands = dict(config.tfr_freq_bands)
         self.fmin, self.fmax = float(config.tfr_fmin), float(config.tfr_fmax)
+
+    # TODO: duplicate functions with results_handler.. unify it? maybe with a common 'pathHandler' class? -> each other handler class could inherit from it
+    def _subject_label(self, subject) -> str:
+        if isinstance(subject, (int, np.integer)) or str(subject).isdigit():
+            return f"S{int(subject):02d}"
+        return str(subject)
+
+    def _build_figure_stem(self, stem: str, subject=None, group_str=None) -> str:
+        """Standardize figure filename stem with subject/group labels."""
+        if group_str is not None:
+            return f"{group_str}_{stem}"
+        if subject is not None:
+            label = self._subject_label(subject)
+            return f"{label}_{stem}"
+        return stem
+
+    def _figures_dir(self) -> Path:
+        save_dir = Path(self.config.results_path) / "figures"
+        ensure_dir(save_dir)
+        return save_dir
+
+    def _figure_name(self, stem: str) -> str:
+        return f"{stem}.png"
+    
+    def _save_figure(self, fig, stem: str, subject=None, group_str=None, dpi=200,
+                    facecolor='white', transparent=True, close_after=True) -> Path:
+        """Unified figure saving with consistent logging, directory handling, and cleanup."""
+        figname_stem = self._build_figure_stem(stem, subject=subject, group_str=group_str)
+        save_dir = self._figures_dir()
+        path = save_dir / self._figure_name(figname_stem)
+
+        if self.config.DBG:
+            print(f"\nSaving figure to: {path}")
+
+        fig.savefig(path, dpi=dpi, facecolor=facecolor, transparent=transparent)
+
+        if close_after:
+            plt.close(fig)
+
+        return path
 
     def _get_subject_path(self, subject_id: int, session_id: int) -> Path:
         subj_str = format_subject(subject_id)
         sess_str = format_session(session_id)
         return Path(self.root_dir, "derivatives", self.config.data_type or "", subj_str, sess_str, f"{subj_str}_{sess_str}")
 
-    def load_subject_epochs(self, subject_id: int, type: str = "EEG", force_default: bool = True) -> mne.Epochs:
+    def load_subject_epochs(self, subject_id: int, type: str = "EEG", force_default: bool = True, visualize_tfr: bool = False) -> mne.Epochs:
         if self.config.DBG: print(f"\nLoading data for subj-{subject_id}")
-        if self.config.test_condition in ["PUDLR", "PUD", "PLR"] and not force_default:
-            print(f"Loading pre-aligned epochs for {self.config.test_condition} condition")
-            return self.load_subject_aligned_epochs(subject_id)
+        # force_default no longer used for alignment, but for TFR instead
+        # if self.config.test_condition in ["PUDLR", "PUD", "PLR"] and not force_default:
+        #     print(f"Loading pre-aligned epochs for {self.config.test_condition} condition")
+        #     return self.load_subject_aligned_epochs(subject_id)
         all_epochs = []
         all_events = []
 
@@ -81,12 +136,7 @@ class EEGDataLoader:
             print(f"Subject {subject_id}: Total drop percentage: {drop_stats}%")
 
         if self.config.test_type == "TFR":
-            # Try loading from file if it exists -> not yet, might require configuration (avg etc...):
-            # try:
-            #     combined_epochs = self.load_subject_tfr(subject_id)
-            # except FileNotFoundError:
-            # print(f"Computing TFR for subj-{subject_id}")
-            combined_epochs = self.compute_tfr_from_epochs(combined_epochs)
+            combined_epochs = self.compute_tfr_from_epochs(combined_epochs, subject_id=subject_id, visualize=visualize_tfr, force_default=force_default)
 
         # From here on, combined_epochs MIGHT be a list (if TFR is computed).
 
@@ -174,22 +224,27 @@ class EEGDataLoader:
         return epochs
 
     def _get_condition_epochs(self, epochs: mne.Epochs) -> mne.Epochs:
-        condition_map = {
-            "PUD": ["pronounced/up", "pronounced/down"],
-            "PLR": ["pronounced/left", "pronounced/right"],
-            "IUD": ["inner/up", "inner/down"],
-            "ILR": ["inner/left", "inner/right"],
-            "PUDLR": ["pronounced"],
-            "IUDLR": ["inner"]
-        }
-        
-        target_keys = condition_map.get(self.config.test_condition)
+        target_keys = self.condition_map.get(self.config.test_condition)
         if not target_keys:
-            raise ValueError(f"Unknown condition: {self.config.test_condition}\nPossible conditions are : {[key for key in condition_map.keys()]}")
-            
+            raise ValueError(f"Unknown condition: {self.config.test_condition}\nPossible conditions are : {[key for key in self.condition_map.keys()]}")
         return epochs[target_keys]
     
-    def compute_tfr_from_epochs(self, epochs: mne.Epochs, method: str = None, baseline: tuple = None, baseline_mode: str = None, picks: list = None, n_jobs: int = None, decim: int = None) -> list[mne.time_frequency.EpochsTFRArray]:
+    def _get_condition_keys(self) -> list[str]:
+        target_keys = self.condition_map.get(self.config.test_condition)
+        if not target_keys:
+            raise ValueError(f"Unknown condition: {self.config.test_condition}\nPossible conditions are : {[key for key in self.condition_map.keys()]}")
+        return target_keys
+
+    def _compute_full_tfr(
+        self,
+        epochs: mne.Epochs,
+        method: str = None,
+        baseline: tuple = None,
+        baseline_mode: str = None,
+        picks: list = None,
+        n_jobs: int = None,
+        decim: int = None,
+    ):
         method = method or self.config.tfr_method
         baseline = self.config.tfr_baseline if baseline is None else baseline
         baseline_mode = baseline_mode or self.config.tfr_baseline_mode
@@ -197,56 +252,192 @@ class EEGDataLoader:
         decim = self.config.tfr_decim if decim is None else decim
 
         freqs = np.linspace(self.fmin, self.fmax, int((self.fmax - self.fmin) + 1))
-        n_cycles = freqs/2
+        n_cycles = freqs / 2
 
-        power = epochs.compute_tfr(method=method,
-                                   freqs=freqs,
-                                   n_cycles=n_cycles,
-                                   return_itc=False,
-                                   decim=decim,
-                                   average=False, # one TFR per trial
-                                   picks=picks,
-                                   n_jobs=n_jobs,
-                                   verbose=self.config.DBG,)
+        if self.config.DBG: print(f"Computing TFR for {len(epochs)} epochs")
+        power = epochs.compute_tfr(
+            method=method,
+            freqs=freqs,
+            n_cycles=n_cycles,
+            return_itc=False,
+            decim=decim,
+            average=False,
+            picks=picks,
+            n_jobs=n_jobs,
+            verbose=self.config.DBG,
+        )
 
         if baseline is not None:
             power.apply_baseline(baseline=baseline, mode=baseline_mode, verbose=self.config.DBG)
 
-        # power shape : (n_epochs, n_channels, n_freqs, n_times)
-        # Averaging for each frequency band
+        return power
+
+    def _build_band_tfrs_from_power(self, power, method: str = None) -> list[mne.time_frequency.EpochsTFRArray]:
+        method = method or self.config.tfr_method
+
         avg_band_powers = []
         for band_name, (f_min, f_max) in self.fbands.items():
+            if self.config.DBG: print(f"Computing Band TFR for {band_name} band")
             bp_data = power.get_data(fmin=f_min, fmax=f_max)
-            # print(bp_data.shape) # (n_epochs, n_channels, n_freqs, n_times)
-            band_power_avg_freq = bp_data.mean(axis=2, keepdims=True)  # Average over frequencies
-            # print(band_power_avg_freq.shape) # (n_epochs, n_channels, 1, n_times)
+            band_power_avg_freq = bp_data.mean(axis=2, keepdims=True)
 
-            # Filling with average band frequency
-            avg_band_powers.append(mne.time_frequency.EpochsTFRArray(
-                info=power.info,
-                data=band_power_avg_freq,
-                times=power.times,
-                freqs=np.array([np.mean([f_min, f_max])]),
-                comment=band_name,
-                method=method,
-                events=power.events,
-                event_id=power.event_id,
-                metadata=power.metadata
-            ))
+            avg_band_powers.append(
+                mne.time_frequency.EpochsTFRArray(
+                    info=power.info,
+                    data=band_power_avg_freq,
+                    times=power.times,
+                    freqs=np.array([np.mean([f_min, f_max])]),
+                    comment=band_name,
+                    method=method,
+                    events=power.events,
+                    event_id=power.event_id,
+                    metadata=power.metadata,
+                )
+            )
+
+        return avg_band_powers
+
+    def _plot_tfr_grid(self, tfr_obj, condition_keys: list[str], title_prefix: str, picks: Optional[list] = None):
+
+        fig, axes = plt.subplots(len(condition_keys), 1, figsize=(12, 3.5 * len(condition_keys)), squeeze=False)
+        times = tfr_obj.times
+        freqs = tfr_obj.freqs
+
+        for row_index, condition_key in enumerate(condition_keys):
+            ax = axes[row_index, 0]
+            cond_tfr = tfr_obj[condition_key]
+            cond_data = cond_tfr.get_data(picks=picks)
+
+            if cond_data.size == 0:
+                ax.set_title(f"{title_prefix} | {condition_key} (no data)")
+                ax.set_xlabel("Time (s)")
+                ax.set_ylabel("Power")
+                continue
+
+            # TODO: Allow for epoch (0) or channel (1) specific display?
+            # Currently averaging over both.
+            mean_tfr = cond_data.mean(axis=(0, 1))
+
+            if len(freqs) > 1:
+                image = ax.imshow(
+                    mean_tfr,
+                    origin="lower",
+                    aspect="auto",
+                    extent=[times[0], times[-1], freqs[0], freqs[-1]],
+                    cmap="RdBu_r",
+                )
+                fig.colorbar(image, ax=ax, pad=0.01)
+                ax.set_ylabel("Frequency (Hz)")
+            else:
+                ax.plot(times, mean_tfr[0], color="tab:blue", linewidth=1.4)
+                ax.axhline(0, color="black", linestyle=":", linewidth=0.9)
+                ax.set_ylabel("Power")
+
+            ax.axvline(self.config.stim_onset, color="black", linestyle="--", linewidth=1.0)
+            ax.axvline(self.config.stim_offset, color="black", linestyle="--", linewidth=1.0)
+            ax.set_title(f"{title_prefix} | {condition_key}")
+            ax.set_xlabel("Time (s)")
+
+        fig.tight_layout()
+        return fig
+
+    def _visualize_tfr_debug(self, full_tfr, band_tfrs: list[mne.time_frequency.EpochsTFRArray], subject_id: int, picks: Optional[list] = None, show: bool = False):
+
+        condition_keys = self._get_condition_keys()
+
+        fig = self._plot_tfr_grid(full_tfr, condition_keys=condition_keys, title_prefix="Full TFR", picks=picks)
+        self._save_figure(fig, f"S{subject_id:02d}_TFR_full", dpi=200)
+        for i, (band, (fmin, fmax)) in enumerate(self.config.tfr_freq_bands.items()):
+            fig = self._plot_tfr_grid(band_tfrs[i], condition_keys=condition_keys, title_prefix=f"{band} ({fmin}-{fmax} Hz)", picks=picks)
+            self._save_figure(fig, f"S{subject_id:02d}_TFR_{band}_{fmin}_{fmax}", dpi=200)
+
+        if show: plt.show()
+    
+    def compute_tfr_from_epochs(self,
+        epochs: mne.Epochs,
+        subject_id: int,
+        method: str = None,
+        baseline: tuple = None,
+        baseline_mode: str = None,
+        picks: list = None,
+        n_jobs: int = None,
+        decim: int = None,
+        visualize: bool = False,
+        force_default: bool = False) -> list[mne.time_frequency.EpochsTFRArray]:
+
+        # Managing potentially cached data
+        tfr_cache_path = self._get_subject_tfr_cache_path(subject_id)
+        if tfr_cache_path.exists() and not force_default:
+            if self.config.DBG: print(f"Loading cached TFR for subj-{subject_id} from {tfr_cache_path}")
+            return self.load_subject_tfr(subject_id)
+        else:
+            if self.config.DBG: print(f"Computing TFR for subj-{subject_id} and caching to {tfr_cache_path}")
+
+        full_tfr = self._compute_full_tfr(
+            epochs,
+            method=method,
+            baseline=baseline,
+            baseline_mode=baseline_mode,
+            picks=picks,
+            n_jobs=n_jobs,
+            decim=decim,
+        )
+        avg_band_powers = self._build_band_tfrs_from_power(full_tfr, method=method)
+
+        if visualize:
+            self._visualize_tfr_debug(
+                full_tfr,
+                band_tfrs=avg_band_powers,
+                subject_id=subject_id,
+                picks=picks,
+                show=False,
+            )
 
         if self.config.DBG:
             # print(epochs)
             for tfr in avg_band_powers:
                 print(tfr)
         
+        self.save_subject_tfr(avg_band_powers, subject_id)
+
         return avg_band_powers
-    
-    def save_subject_tfr(self, tfr: mne.time_frequency.EpochsTFRArray, subject_id: int):
+
+    def _build_tfr_cache_payload(self) -> dict:
+        baseline = list(self.config.tfr_baseline) if self.config.tfr_baseline is not None else None
+        freq_bands = [
+            (name, float(band[0]), float(band[1]))
+            for name, band in sorted(self.fbands.items(), key=lambda item: item[0])
+        ]
+
+        return {
+            "test_condition": self.config.test_condition,
+            "avg_n_trials": self.config.avg_n_trials,
+            "method": self.config.tfr_method,
+            "fmin": float(self.config.tfr_fmin),
+            "fmax": float(self.config.tfr_fmax),
+            "baseline": baseline,
+            "baseline_mode": self.config.tfr_baseline_mode,
+            "decim": int(self.config.tfr_decim),
+            "freq_bands": freq_bands,
+        }
+
+    def _get_subject_tfr_cache_path(self, subject_id: int) -> Path:
         subj_str = format_subject(subject_id)
-        path_prefix = Path(self.root_dir, "derivatives", self.config.data_type or "", subj_str, f"{subj_str}_TFR")
-        tfr.save(f"{path_prefix}.h5", overwrite=True)
+        payload = self._build_tfr_cache_payload()
+        payload_json = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+        fingerprint = hashlib.sha1(payload_json.encode("utf-8")).hexdigest()[:12]
+
+        avg_tag = f"avg-{self.config.avg_n_trials}" if self.config.avg_n_trials is not None else "avg-none"
+        cond_tag = f"cond-{self.config.test_condition}"
+        file_name = f"{subj_str}_TFR_{cond_tag}_{avg_tag}_cfg-{fingerprint}.h5"
+
+        return Path(self.root_dir, "derivatives", self.config.data_type or "", subj_str, "tfr_cache", file_name)
     
-    def load_subject_tfr(self, subject_id: int) -> mne.time_frequency.EpochsTFRArray:
-        subj_str = format_subject(subject_id)
-        path_prefix = Path(self.root_dir, "derivatives", self.config.data_type or "", subj_str, f"{subj_str}_TFR")
-        return mne.time_frequency.read_tfrs(f"{path_prefix}.h5")
+    def save_subject_tfr(self, tfr_list: list[mne.time_frequency.EpochsTFRArray], subject_id: int):
+        cache_path = self._get_subject_tfr_cache_path(subject_id)
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        mne.time_frequency.write_tfrs(str(cache_path), tfr_list, overwrite=True)
+    
+    def load_subject_tfr(self, subject_id: int) -> list[mne.time_frequency.EpochsTFRArray]:
+        cache_path = self._get_subject_tfr_cache_path(subject_id)
+        return mne.time_frequency.read_tfrs(str(cache_path), verbose="ERROR")

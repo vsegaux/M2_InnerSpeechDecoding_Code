@@ -32,8 +32,6 @@ for idx, cfg in enumerate(configs):
     try:
         raise_if_missing(missing, f"grid_search config #{idx}")
     except Exception as e:
-        if args.dry_run:
-            raise
         print(f"[WARN] Validation issue for config #{idx}: {e}")
 
 grid_results_summary = []
