@@ -79,16 +79,49 @@ class ResultsHandler:
         plt.tight_layout()
 
         if self.config.save_fig:
-            self._save_plot(fig)
+            self._save_figure(fig, "decoding_acc_over_time", dpi=200)
+        else:
+            plt.close()
 
-        plt.close()
+    def _build_figure_stem(self, stem: str, subject=None, group_str=None) -> str:
+        """Standardize figure filename stem with subject/group labels."""
+        if group_str is not None:
+            return f"{group_str}_{stem}"
+        if subject is not None:
+            label = self._subject_label(subject)
+            return f"{label}_{stem}"
+        return stem
 
-    def _save_plot(self, fig):
+    def _save_figure(self, fig, stem: str, subject=None, group_str=None, dpi=200,
+                    facecolor='white', transparent=True, close_after=True) -> Path:
+        """Unified figure saving with consistent logging, directory handling, and cleanup."""
+        figname_stem = self._build_figure_stem(stem, subject=subject, group_str=group_str)
         save_dir = self._figures_dir()
-        path = save_dir / self._figure_name("decoding_acc_over_time")
-        
-        if self.config.DBG: print(f"\nSaving figure to: {path}")
-        fig.savefig(path, dpi=200)
+        path = save_dir / self._figure_name(figname_stem)
+
+        if self.config.DBG:
+            print(f"\nSaving figure to: {path}")
+
+        fig.savefig(path, dpi=dpi, facecolor=facecolor, transparent=transparent)
+
+        if close_after:
+            plt.close(fig)
+
+        return path
+
+    def _save_auxiliary_data(self, data, stem: str, subject=None, group_str=None, data_type='npy') -> Path:
+        """Save auxiliary numpy arrays or other data alongside figures."""
+        if group_str is not None or (subject is not None and not str(subject).isdigit()):
+            pattern_path = build_group_file(self.config.results_path, f"{stem}.{data_type}", create_dir=True)
+        else:
+            pattern_path = build_subject_file(self.config.results_path, int(subject), f"{stem}.{data_type}", create_dir=True)
+
+        if data_type == 'npy':
+            np.save(pattern_path, data)
+        else:
+            raise ValueError(f"Unsupported data_type: {data_type}")
+
+        return pattern_path
 
     def _compute_AUC_above_and_below(self, results_df):
         mean_trace = results_df.groupby("time")["score"].mean()
@@ -213,25 +246,11 @@ class ResultsHandler:
             show=False,
             **joint_kwargs
         )
-        self._save_sensor_contrib_MNE(patterns,evoked_figure, subject)
-
-        plt.close(evoked_figure)
+        self._save_figure(evoked_figure, "sensor_contrib_patterns", subject=subject, dpi=200)
+        self._save_auxiliary_data(patterns, "sensor_contrib_MNE_patterns", subject=subject)
 
         return patterns
-    
-    def _save_sensor_contrib_MNE(self,patterns, fig, subject):
-        save_dir = self._figures_dir()
-        path = save_dir / self._figure_name(f"S{int(subject):02d}_sensor_contrib_patterns" if str(subject).isdigit() else f"{subject}_sensor_contrib_patterns")
-        
-        if self.config.DBG: print(f"\nSaving figure to: {path}")
-        fig.savefig(path, dpi=200)
 
-        if str(subject).isdigit():
-            pattern_path = build_subject_file(self.config.results_path, int(subject), "sensor_contrib_MNE_patterns.npy", create_dir=True)
-        else:
-            pattern_path = build_group_file(self.config.results_path, "sensor_contrib_MNE_patterns.npy", create_dir=True)
-        np.save(pattern_path, patterns)
-    
     def _load_sensor_contrib_MNE(self, subject):
         path = build_subject_file(self.config.results_path, subject, "sensor_contrib_MNE_patterns.npy")
         if self.config.DBG: print(f"\nLoading sensor contribution patterns from: {path}")
@@ -259,8 +278,7 @@ class ResultsHandler:
         cbar = plt.colorbar(im, ax=ax)
         cbar.set_label("Rotation angle (degrees)")
         plt.tight_layout()
-        self._save_rotation_angles(fig, "AVERAGE")
-        plt.close(fig)
+        self._save_figure(fig, "rotation_angles", group_str="AVERAGE", dpi=200)
 
     def average_sensor_contrib(self, patterns_list, epochs_info, epoch_start_time):
         # patterns_list is a list of arrays with shape (n_sensors, n_times) for each subject
@@ -277,8 +295,8 @@ class ResultsHandler:
             show=False,
             **joint_kwargs
         )
-        self._save_sensor_contrib_MNE(avg_patterns, avg_fig, "AVERAGE")
-        plt.close(avg_fig)
+        self._save_figure(avg_fig, "sensor_contrib_patterns", group_str="AVERAGE", dpi=200)
+        self._save_auxiliary_data(avg_patterns, "sensor_contrib_MNE_patterns", group_str="AVERAGE")
 
     def stats(self, X):
         # https://github.com/kingjr/decod_unseen_maintenance/blob/master/notebook/method_statistics.ipynb
@@ -345,17 +363,9 @@ class ResultsHandler:
         cbar = plt.colorbar(im, ax=ax)
         cbar.set_label("Rotation angle (degrees)")
         plt.tight_layout()
-        self._save_rotation_angles(fig, subject)
-        plt.close(fig)
+        self._save_figure(fig, "rotation_angles", subject=subject, dpi=200)
 
         return angle_matrix
-    
-    def _save_rotation_angles(self, fig, subject):
-        save_dir = self._figures_dir()
-        path = save_dir / self._figure_name(f"S{int(subject):02d}_rotation_angles" if str(subject).isdigit() else f"{subject}_rotation_angles")
-        
-        if self.config.DBG: print(f"\nSaving figure to: {path}")
-        fig.savefig(path, dpi=200)
 
     def average_generalization(self, generalization_scores_list, epoch_times):
 
@@ -394,11 +404,7 @@ class ResultsHandler:
         ax.contour(epoch_times, epoch_times, significant_mask)
 
         plt.tight_layout()
-
-        # plt.show()
-        # save figures
-        save_path = self._figures_dir() / self._figure_name("GROUP_generalization_matrix_with_p_value")
-        fig.savefig(fname=save_path, dpi=200, facecolor="white", transparent=False)
+        self._save_figure(fig, "GROUP_generalization_matrix_with_p_value", dpi=200, facecolor="white", transparent=False, close_after=False)
 
     def plot_TGM(self, subject, time_gen_avg_scores, epochs: mne.Epochs = None, group_str=None):
 
@@ -465,12 +471,7 @@ class ResultsHandler:
         
         # polishing the layout
         plt.tight_layout()
-
-        label = group_str if group_str is not None else f"S{int(subject):02d}"
-        save_path = self._figures_dir() / self._figure_name(f"{label}_generalization_matrix")
-        fig.savefig(fname=save_path, dpi=200, facecolor="white", transparent=False)
-
-        plt.close(fig)
+        self._save_figure(fig, "generalization_matrix", subject=subject, group_str=group_str, dpi=200, facecolor="white", transparent=False)
 
 
     def save_sensor_contrib_fig(self, scores, epochs, subject):
@@ -485,25 +486,12 @@ class ResultsHandler:
         print(f"Min: {np.min(scores)}, Max: {np.max(scores)}")
         vmin, vcenter, vmax = chance_threshold, (np.max(scores)+ chance_threshold)/2.0, np.max(scores)+0.01
         norm = Normalize(vmin=vmin, vmax=vmax, clip=True)
-        # norm = TwoSlopeNorm(vmin=vmin, vcenter=vcenter, vmax=vmax)
-        # boundaries = list(np.linspace(chance_threshold, vmax, 50))
-        # print(boundaries)
-        # norm = BoundaryNorm(boundaries, ncolors=plt.get_cmap("PuBu").N, clip=True)
-
         fig = evoked_scores.plot_topomap(
             times=np.arange(0.5, 2.0, 0.100),
             ch_type="eeg",
             ncols=8,
             nrows="auto",
-            #image_interp="nearest",
-            #contours=0,
             scalings=dict(eeg=1),
-            #cmap="RdBu_r",
-            #cnorm = TwoSlopeNorm(
-            #    vmin=np.min(scores),
-            #    vcenter=0.5,
-            #    vmax=np.max(scores)
-            #),
             colorbar=True,
             show=False,
             cmap="RdBu_r",
@@ -527,8 +515,4 @@ class ResultsHandler:
             fontweight="bold",
         )
 
-        # saving the plot
-        save_path = self._figures_dir() / self._figure_name(f"S{int(subject):02d}_sensors_contribution_to_decoding_norm")
-        fig.savefig(fname=save_path, dpi=200, facecolor="white", transparent=False)
-
-        plt.close(fig)
+        self._save_figure(fig, "sensors_contribution_to_decoding_norm", subject=subject, dpi=200, facecolor="white", transparent=False)
