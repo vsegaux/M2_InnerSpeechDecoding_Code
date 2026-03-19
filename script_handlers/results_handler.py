@@ -2,13 +2,13 @@ from script_handlers.config_handler import Configuration
 import matplotlib
 matplotlib.use("Agg") # To prevent the .close() from crashing when not in main thread
 import matplotlib.pyplot as plt
-from matplotlib.colors import TwoSlopeNorm, Normalize, BoundaryNorm
+from matplotlib.colors import Normalize
 import seaborn as sns
 from pathlib import Path
 import numpy as np
 from lib.utils import ensure_dir
 import mne
-from script_handlers.path_manager import build_subject_file, build_group_file, build_run_id
+from script_handlers.path_manager import build_subject_file, build_group_file
 from mne.decoding import get_coef
 from scipy.ndimage import gaussian_filter
 from mne.stats import spatio_temporal_cluster_1samp_test
@@ -17,8 +17,21 @@ from scipy.spatial.distance import cosine
 class ResultsHandler:
     def __init__(self, config: Configuration):
         self.config = config
-        self.run_id = build_run_id("res")
         sns.set_theme(style="ticks")
+
+    def _subject_label(self, subject) -> str:
+        if isinstance(subject, (int, np.integer)) or str(subject).isdigit():
+            return f"S{int(subject):02d}"
+        return str(subject)
+
+    def _context_suffix(self) -> str:
+        fname = self.config._build_results_folder_name()
+        fname = fname.replace("__", " | ")
+
+        return fname
+
+    def _full_title(self, main_title: str) -> str:
+        return f"{main_title}\n{self._context_suffix()}"
 
     def _figures_dir(self) -> Path:
         save_dir = Path(self.config.results_path) / "figures"
@@ -26,8 +39,7 @@ class ResultsHandler:
         return save_dir
 
     def _figure_name(self, stem: str) -> str:
-        fingerprint = getattr(self.config, "config_fingerprint", "nohash")
-        return f"{stem}_{fingerprint}_{self.run_id}.png"
+        return f"{stem}.png"
 
     def plot_group_results(self, df):
         fig, ax = plt.subplots(1, figsize=(12, 6))
@@ -56,7 +68,11 @@ class ResultsHandler:
             label="Average accuracy"
         )
 
-        ax.set_title(f"{self.config.test_condition} - {self.config.classifier_type} - {f"PCA {str(self.config.pca_components)}" if self.config.pca_components is not None else ""} - {"hilbert" if self.config.hilbert else ""}", size=14, weight=800)
+        ax.set_title(
+            self._full_title(f"Decoding Accuracy Over Time (Group)"),
+            size=12,
+            weight=700,
+        )
         ax.set_xlabel("Time (s)", size=12)
         ax.set_ylabel("Decoding accuracy (AUC)", size=12)
         plt.legend(loc="upper right")
@@ -109,45 +125,60 @@ class ResultsHandler:
         auc_snr = auc_above / auc_below if auc_below > 0 else np.inf
         auc_snr_2 = auc_above / baseline_auc_above
 
-        return {
+        metrics = {
         # configuration
         "run": run_idx,
-        "run_id": self.run_id,
-        "config_fingerprint": getattr(self.config, "config_fingerprint", None),
         "condition": self.config.test_condition,
         "data_type": self.config.data_type,
         "test_type": self.config.test_type,
         "classifier": self.config.classifier_type,
-        "logistic_penalty": self.config.logistic_penalty,
-        "logistic_C": self.config.logistic_C,
-        "logistic_class_weight": self.config.logistic_class_weight,
-        "cnn_out_chans": self.config.cnn_out_chans,
-        "cnn_inner_features": self.config.cnn_inner_features,
-        "cnn_lr": self.config.cnn_lr,
-        "cnn_max_epochs": self.config.cnn_max_epochs,
-        "cnn_batch_size": self.config.cnn_batch_size,
         "pca": self.config.pca_components,
         "cv_folds": self.config.cv_folds,
         "hilbert": self.config.hilbert,
         "avg_n_trials": self.config.avg_n_trials,
-        "tfr_method": self.config.tfr_method,
-        "tfr_fmin": self.config.tfr_fmin,
-        "tfr_fmax": self.config.tfr_fmax,
-        "tfr_baseline": self.config.tfr_baseline,
-        "tfr_baseline_mode": self.config.tfr_baseline_mode,
-        "tfr_decim": self.config.tfr_decim,
-        # Results
-        "baseline_acc_std": baseline_acc_std,
-        "baseline_max_acc": baseline_max_acc,
-        "max_acc": max_acc,
-        "min_acc": min_acc,
-        "acc_std": acc_std,
-        "rmssd": rmssd,
-        "AUC_above": auc_above,
-        "SNR_MaxAcc_on_baselineAccStd": snr,
-        "AUC_SNR_aucAbove_on_aucBelow": auc_snr,
-        "AUC_SNR_aucAbove_on_BaselineAucAbove": auc_snr_2,
     }
+
+        classifier = str(self.config.classifier_type).lower()
+        if classifier == "logistic":
+            metrics.update({
+                "logistic_penalty": self.config.logistic_penalty,
+                "logistic_C": self.config.logistic_C,
+                "logistic_class_weight": self.config.logistic_class_weight,
+            })
+        elif classifier == "cnn":
+            metrics.update({
+                "cnn_out_chans": self.config.cnn_out_chans,
+                "cnn_inner_features": self.config.cnn_inner_features,
+                "cnn_lr": self.config.cnn_lr,
+                "cnn_max_epochs": self.config.cnn_max_epochs,
+                "cnn_batch_size": self.config.cnn_batch_size,
+            })
+        
+        if self.config.test_type == "TFR":
+            metrics.update({
+                "tfr_method": self.config.tfr_method,
+                "tfr_fmin": self.config.tfr_fmin,
+                "tfr_fmax": self.config.tfr_fmax,
+                "tfr_baseline": self.config.tfr_baseline,
+                "tfr_baseline_mode": self.config.tfr_baseline_mode,
+                "tfr_decim": self.config.tfr_decim,
+            })
+        
+        metrics.update({
+            # Results come after the configuration columns
+            "baseline_acc_std": baseline_acc_std,
+            "baseline_max_acc": baseline_max_acc,
+            "max_acc": max_acc,
+            "min_acc": min_acc,
+            "acc_std": acc_std,
+            "rmssd": rmssd,
+            "AUC_above": auc_above,
+            "SNR_MaxAcc_on_baselineAccStd": snr,
+            "AUC_SNR_aucAbove_on_aucBelow": auc_snr,
+            "AUC_SNR_aucAbove_on_BaselineAucAbove": auc_snr_2,
+        })
+
+        return metrics
 
     def get_sensor_contrib(self, fitted_time_decoder, epochs, subject, force_recompute=False):
         
@@ -177,7 +208,10 @@ class ResultsHandler:
 
         # plotting the patterns
         evoked_figure = evoked_time_gen.plot_joint(
-            times=np.arange(0.5, 2.00, 0.200), title="patterns", show=False, **joint_kwargs
+            times=np.arange(0.5, 2.00, 0.200),
+            title=self._full_title(f"Sensor Patterns ({self._subject_label(subject)})"),
+            show=False,
+            **joint_kwargs
         )
         self._save_sensor_contrib_MNE(patterns,evoked_figure, subject)
 
@@ -221,7 +255,7 @@ class ResultsHandler:
         )
         ax.set_xlabel("Time 2 (s)")
         ax.set_ylabel("Time 1 (s)")
-        ax.set_title("Average Rotation Angle Matrix", fontweight="bold")
+        ax.set_title(self._full_title("Rotation Angle Matrix (Group Average)"), fontweight="bold")
         cbar = plt.colorbar(im, ax=ax)
         cbar.set_label("Rotation angle (degrees)")
         plt.tight_layout()
@@ -238,7 +272,10 @@ class ResultsHandler:
         evoked_avg = mne.EvokedArray(avg_patterns, epochs_info, tmin=epoch_start_time)
         joint_kwargs = dict(ts_args=dict(time_unit="s"), topomap_args=dict(nrows=2, time_unit="s"))
         avg_fig = evoked_avg.plot_joint(
-            times=np.arange(0.4, 1.00, 0.100), title="Average patterns", show=False, **joint_kwargs
+            times=np.arange(0.4, 1.00, 0.100),
+            title=self._full_title("Sensor Patterns (Group Average)"),
+            show=False,
+            **joint_kwargs
         )
         self._save_sensor_contrib_MNE(avg_patterns, avg_fig, "AVERAGE")
         plt.close(avg_fig)
@@ -304,7 +341,7 @@ class ResultsHandler:
         ax.axvline(self.config.stim_offset, color="k")
         ax.set_xlabel("Time 2 (s)")
         ax.set_ylabel("Time 1 (s)")
-        ax.set_title("Rotation Angle Matrix", fontweight="bold")
+        ax.set_title(self._full_title(f"Rotation Angle Matrix ({self._subject_label(subject)})"), fontweight="bold")
         cbar = plt.colorbar(im, ax=ax)
         cbar.set_label("Rotation angle (degrees)")
         plt.tight_layout()
@@ -348,7 +385,7 @@ class ResultsHandler:
         )
         ax.set_xlabel('Test time')
         ax.set_ylabel('Train time')
-        ax.set_title('Temporal Generalization Matrix - Group Average')
+        ax.set_title(self._full_title("Temporal Generalization Matrix (Group Average)"))
         # ax.set_xticks([])
         cbar = plt.colorbar(im, ax=ax)
         cbar.set_label("Decoding accuracy (AUC)")
@@ -408,7 +445,8 @@ class ResultsHandler:
         ax.set_xlabel("Testing time (s)")
         ax.set_ylabel("Training time (s)")
 
-        ax.set_title("Temporal Generalization Matrix", fontweight="bold")
+        scope_label = group_str if group_str is not None else self._subject_label(subject)
+        ax.set_title(self._full_title(f"Temporal Generalization Matrix ({scope_label})"), fontweight="bold")
         ax.axhline(stim_onset, color="k")
         ax.axvline(stim_onset, color="k")
         ax.axhline(stim_offset, color="k")
@@ -481,6 +519,13 @@ class ResultsHandler:
         cbar.set_ylim(chance_threshold, vmax)
         cbar.set_yticks(np.linspace(chance_threshold, 0.75, 7))
         cbar.set_yticklabels([f"{tick:.2f}" for tick in np.linspace(chance_threshold, 0.75, 7)])
+
+        fig.suptitle(
+            self._full_title(f"Sensor Contribution Topomaps ({self._subject_label(subject)})"),
+            y=1.02,
+            fontsize=11,
+            fontweight="bold",
+        )
 
         # saving the plot
         save_path = self._figures_dir() / self._figure_name(f"S{int(subject):02d}_sensors_contribution_to_decoding_norm")

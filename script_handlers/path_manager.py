@@ -48,12 +48,6 @@ def build_group_file(base_dir: Path | str, suffix: str, create_dir: bool = False
         ensure_dir(str(folder))
     return folder / f"GROUP_{suffix}"
 
-
-def build_run_id(prefix: str = "run") -> str:
-    ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-    return f"{prefix}_{ts}"
-
-
 def _to_serializable(value: Any) -> Any:
     if isinstance(value, Path):
         return str(value)
@@ -63,9 +57,3 @@ def _to_serializable(value: Any) -> Any:
         return [_to_serializable(v) for v in value]
     return value
 
-
-def build_config_fingerprint(config_dict: dict[str, Any], ignored_keys: Iterable[str] | None = None, length: int = 10) -> str:
-    ignore = set(ignored_keys or [])
-    clean = {k: _to_serializable(v) for k, v in config_dict.items() if k not in ignore}
-    payload = json.dumps(clean, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha1(payload.encode("utf-8")).hexdigest()[:length]

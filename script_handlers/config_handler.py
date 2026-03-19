@@ -4,7 +4,6 @@ import json
 import itertools
 from pathlib import Path
 from lib.utils import ensure_dir
-from script_handlers.path_manager import build_config_fingerprint
 
 @dataclass
 class Configuration:
@@ -59,7 +58,6 @@ class Configuration:
     eeg_layout: str = "biosemi128"
 
     DBG: bool = False
-    config_fingerprint: str = ""
 
     class_per_condition: dict = field(default_factory=lambda: {
         "PUD": 2,
@@ -72,30 +70,33 @@ class Configuration:
 
     def _build_results_folder_name(self) -> str:
         parts = [self.test_condition, self.test_type, self.classifier_type]
-        print(parts)
-        input()
 
         if self.pca_components is not None:
             parts.append(f"PCA{self.pca_components}")
-        if self.hilbert:
+        if self.hilbert and not self.test_type == "TFR":
             parts.append("hilbert")
         if self.avg_n_trials is not None:
             parts.append(f"AVG{self.avg_n_trials}")
-        if self.logistic_C is not None:
-            parts.append(f"LOG_C{self.logistic_C}")
-        if self.logistic_penalty is not None:
-            parts.append(f"LOG_PEN{self.logistic_penalty}")
-        if self.logistic_class_weight is not None:
-            parts.append(f"LOG_CLASS_WEIGHT{self.logistic_class_weight}")
+        if self.logistic_C is not None and self.classifier_type == "logistic":
+            parts.append(f"C{self.logistic_C}")
+        if self.logistic_penalty is not None and self.classifier_type == "logistic":
+            parts.append(f"{self.logistic_penalty}")
+        if self.logistic_class_weight is not None and self.classifier_type == "logistic":
+            parts.append(f"{self.logistic_class_weight}")
+        if self.cnn_out_chans is not None and self.classifier_type == "cnn":
+            parts.append(f"CNN{self.cnn_out_chans}")
+        if self.cnn_batch_size is not None and self.classifier_type == "cnn":
+            parts.append(f"BS{self.cnn_batch_size}")
+        if self.cnn_inner_features is not None and self.classifier_type == "cnn":
+            parts.append(f"Feat{self.cnn_inner_features}")
+        if self.cnn_lr is not None and self.classifier_type == "cnn":
+            parts.append(f"LR{self.cnn_lr}")
+        if self.cnn_max_epochs is not None and self.classifier_type == "cnn":
+            parts.append(f"Epochs{self.cnn_max_epochs}")
+
 
         return "__".join(str(p) for p in parts if str(p) != "")
 
-    def _build_fingerprint(self) -> str:
-        return build_config_fingerprint(
-            config_dict=self.__dict__,
-            ignored_keys={"results_path", "res_folder_name_base", "config_fingerprint", "class_per_condition"},
-            length=10,
-        )
 
     def __post_init__(self):
         if isinstance(self.tfr_baseline, list):
@@ -103,12 +104,11 @@ class Configuration:
 
         self.res_folder_name_base = self._build_results_folder_name()
         self.results_path = Path(self.results_path, self.data_type or "", self.res_folder_name_base)
-        self.config_fingerprint = self._build_fingerprint()
         if self.DBG: print(f"\nCreating result folder: {self.results_path}")
         ensure_dir(self.results_path)
         self.to_json(self.results_path / "config.json")
 
-    def __str__(self): # Better ptint
+    def __str__(self): # Better print
         header = f"{' CONFIGURATION ':=^30}"
         footer = "=" * 30
         
@@ -192,21 +192,12 @@ class PreProcessingConfiguration:
     ica_random_state: int = 23
 
     DBG: bool = False
-    config_fingerprint: str = ""
-
-    def _build_fingerprint(self) -> str:
-        return build_config_fingerprint(
-            config_dict=self.__dict__,
-            ignored_keys={"save_dir", "folder_name_base", "config_fingerprint"},
-            length=10,
-        )
 
     def __post_init__(self):
         self.folder_name_base = f"LC{self.low_cut}_HC{self.high_cut}_Notch_{self.notch_bool}_DS{self.ds_rate}_ICA{self.ica_bool}_Baseline{self.baseline_bool}"
         # TODO: manage ICA better
         # TODO: manage baseline
         self.save_dir = Path(self.save_dir) / self.folder_name_base
-        self.config_fingerprint = self._build_fingerprint()
         if self.DBG: print(f"\nCreating result folder: {self.save_dir}")
         ensure_dir(self.save_dir)
         self.to_json(self.save_dir / "config.json")

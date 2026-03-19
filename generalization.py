@@ -3,6 +3,7 @@ from script_handlers.config_handler import Configuration
 from script_handlers.data_handler import EEGDataLoader
 from script_handlers.analysis_handler import AnalysisHandler
 from script_handlers.results_handler import ResultsHandler
+from script_handlers.validation import validate_analysis_inputs, raise_if_missing, config_snapshot
 import gc
 from tqdm import tqdm
 import argparse
@@ -82,6 +83,10 @@ if __name__ == "__main__":
 
     print(f"Loading configuration file from file: {args.cfg_path}")
     cfg = Configuration.from_json(args.cfg_path)
+
+    missing = validate_analysis_inputs(cfg)
+    raise_if_missing(missing, "generalization")
+
     print(cfg)
     
     print("\nRunning sensor contribution analysis...")

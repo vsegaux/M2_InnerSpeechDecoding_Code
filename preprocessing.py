@@ -1,10 +1,9 @@
 from script_handlers.config_handler import PreProcessingConfiguration
 from script_handlers.preprocess_handler import PreProcessingHandler
-from script_handlers.config_handler import Configuration
+from script_handlers.validation import validate_preprocessing_inputs, raise_if_missing, config_snapshot
 from tqdm import tqdm
 import argparse
 import gc
-from pathlib import Path
 import numpy as np
 
 def preprocess_raw_data(cfg):
@@ -86,12 +85,17 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("cfg_path", type=str)
     parser.add_argument("--tfr", action="store_true", help="Compute TFR")
+    parser.add_argument("--dry-run", action="store_true", help="Validate inputs and print resolved output paths without processing")
     args = parser.parse_args()
 
     print(f"Loading configuration file from file: {args.cfg_path}")
 
     if not args.tfr:
         pp_cfg = PreProcessingConfiguration.from_json(args.cfg_path)
+
+        missing = validate_preprocessing_inputs(pp_cfg, require_annotations=True, require_ica=True)
+        raise_if_missing(missing, "preprocessing")
+
         preprocess_raw_data(pp_cfg)
     # else:
     #     data_cfg = Configuration.from_json(args.cfg_path)

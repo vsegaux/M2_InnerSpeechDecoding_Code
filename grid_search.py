@@ -7,8 +7,8 @@ import gc
 from tqdm import tqdm
 import argparse
 from pathlib import Path
-from script_handlers.path_manager import build_run_id
 from lib.utils import ensure_dir
+from script_handlers.validation import validate_analysis_inputs, raise_if_missing
 
 import json
 
@@ -26,8 +26,15 @@ with open(args.cfg_path) as f:
     GS_folder = Path(dat['results_path'], dat['data_type'] or "")
 ensure_dir(str(GS_folder))
 
-grid_run_id = build_run_id("gs")
 
+for idx, cfg in enumerate(configs):
+    missing = validate_analysis_inputs(cfg)
+    try:
+        raise_if_missing(missing, f"grid_search config #{idx}")
+    except Exception as e:
+        if args.dry_run:
+            raise
+        print(f"[WARN] Validation issue for config #{idx}: {e}")
 
 grid_results_summary = []
 
@@ -60,8 +67,6 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Grid Search")):
     results_class.plot_group_results(trial_df)
 
     metrics = results_class.compute_metrics(trial_df, run_idx)
-    metrics["config_fingerprint"] = cfg.config_fingerprint
-    metrics["grid_run_id"] = grid_run_id
 
     tqdm.write(f"Trial {run_idx:<2} | AUC_above: {metrics['AUC_above']:.3f} | Max Accuracy: {metrics['max_acc']:.2f}") 
 
@@ -74,5 +79,5 @@ print(summary_df.sort_values(by="AUC_above", ascending=False))
 
 import datetime
 timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-file_path = f"{GS_folder}/GS_{timestamp}_{grid_run_id}.csv"
+file_path = f"{GS_folder}/GS_{timestamp}.csv"
 summary_df.to_csv(file_path, index=False)

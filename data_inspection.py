@@ -1,5 +1,6 @@
 from script_handlers.config_handler import PreProcessingConfiguration
 from script_handlers.preprocess_handler import PreProcessingHandler
+from script_handlers.validation import validate_preprocessing_inputs, raise_if_missing
 from tqdm import tqdm
 import argparse
 import gc
@@ -13,6 +14,9 @@ print(f"Loading configuration file from file: {args.cfg_path}")
 
 cfg = PreProcessingConfiguration.from_json(args.cfg_path)
 pp_handler = PreProcessingHandler(cfg)
+
+missing = validate_preprocessing_inputs(cfg, require_annotations=True, require_filtered_raw=True)
+raise_if_missing(missing, "data_inspection")
 
 print(cfg)
 for N_S in tqdm(cfg.subjects, desc="Subjects"):
