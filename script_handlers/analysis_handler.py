@@ -114,6 +114,25 @@ class AnalysisHandler:
             
         return make_pipeline(*steps)
 
+    def run_decoding_wrapper(self, data_obj, subject_id):
+        # Try fetching the results from file if they exist: # res_df.to_csv(f"{self.config.results_path}/subj{subject_id}_results.csv", index=False)
+        try:
+            file_path = f"{self.config.results_path}/subj{subject_id}_results.csv"
+            res_df = pd.read_csv(file_path)
+            print(f"Found existing results for Subject {subject_id} (file path: {file_path})")
+            return res_df
+        except FileNotFoundError:
+            if self.config.DBG: print(f"No existing results found for Subject {subject_id}. Computing new results...")
+
+
+        if isinstance(data_obj, list):
+            scores_per_band = []
+            for band_data in data_obj:
+                scores_per_band.append(self.run_decoding(band_data))
+            return scores_per_band
+        else:
+            return self.run_decoding(data_obj)
+
     def run_decoding(self, data_obj):
 
         multi_class = False if self.config.class_per_condition[self.config.test_condition] == 2 else True
@@ -221,12 +240,32 @@ class AnalysisHandler:
         return np.load(legacy_path, allow_pickle=True).item()
 
     def format_results(self, scores, times, subject_id):
-        res_df = pd.DataFrame({
-            "time": times,
-            "score": scores,
-            "subject": subject_id,
-            "condition": self.config.test_condition
-        })
+        if isinstance(scores, pd.DataFrame):
+            # Read them from file already.
+            return scores
+
+        if isinstance(scores, list):
+            # If scores is a list of arrays (from TFR)
+            band_dict = self.config.tfr_freq_bands
+            band_names = list(band_dict.keys())
+            res_dfs = []
+            for i, (band, score) in enumerate(zip(band_names, scores)):
+                df = pd.DataFrame({
+                    "time": times,
+                    "score": score,
+                    "subject": subject_id,
+                    "condition": self.config.test_condition,
+                    "band": band
+                })
+                res_dfs.append(df)
+            res_df = pd.concat(res_dfs, ignore_index=True)
+        else:
+            res_df = pd.DataFrame({
+                "time": times,
+                "score": scores,
+                "subject": subject_id,
+                "condition": self.config.test_condition
+            })
 
         res_df.to_csv(f"{self.config.results_path}/subj{subject_id}_results.csv", index=False)
 

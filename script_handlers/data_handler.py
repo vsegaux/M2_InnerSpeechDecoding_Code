@@ -88,6 +88,8 @@ class EEGDataLoader:
             # print(f"Computing TFR for subj-{subject_id}")
             combined_epochs = self.compute_tfr_from_epochs(combined_epochs)
 
+        # From here on, combined_epochs MIGHT be a list (if TFR is computed).
+
         if self.config.DBG: print(f"\nCropping from {self.config.t_start}s to {self.config.t_end}s for subj-{subject_id}")
         combined_epochs = self._crop(combined_epochs)
 
@@ -164,8 +166,11 @@ class EEGDataLoader:
         
         return epochs
     
-    def _crop(self, epochs: mne.Epochs) -> mne.Epochs:
-        epochs.crop(tmin=self.config.t_start, tmax=self.config.t_end)
+    def _crop(self, epochs):
+        if isinstance(epochs, mne.Epochs):
+            epochs.crop(tmin=self.config.t_start, tmax=self.config.t_end)
+        elif isinstance(epochs, list):
+            epochs = [epoch.crop(tmin=self.config.t_start, tmax=self.config.t_end) for epoch in epochs]
         return epochs
 
     def _get_condition_epochs(self, epochs: mne.Epochs) -> mne.Epochs:
@@ -184,7 +189,7 @@ class EEGDataLoader:
             
         return epochs[target_keys]
     
-    def compute_tfr_from_epochs(self, epochs: mne.Epochs, method: str = None, baseline: tuple = None, baseline_mode: str = None, picks: list = None, n_jobs: int = None, decim: int = None) -> mne.time_frequency.EpochsTFRArray:
+    def compute_tfr_from_epochs(self, epochs: mne.Epochs, method: str = None, baseline: tuple = None, baseline_mode: str = None, picks: list = None, n_jobs: int = None, decim: int = None) -> list[mne.time_frequency.EpochsTFRArray]:
         method = method or self.config.tfr_method
         baseline = self.config.tfr_baseline if baseline is None else baseline
         baseline_mode = baseline_mode or self.config.tfr_baseline_mode
@@ -210,7 +215,6 @@ class EEGDataLoader:
         # power shape : (n_epochs, n_channels, n_freqs, n_times)
         # Averaging for each frequency band
         avg_band_powers = []
-        new_freqs = []
         for band_name, (f_min, f_max) in self.fbands.items():
             bp_data = power.get_data(fmin=f_min, fmax=f_max)
             # print(bp_data.shape) # (n_epochs, n_channels, n_freqs, n_times)
@@ -218,29 +222,24 @@ class EEGDataLoader:
             # print(band_power_avg_freq.shape) # (n_epochs, n_channels, 1, n_times)
 
             # Filling with average band frequency
-            new_freqs.append(np.mean([f_min, f_max]))
-            avg_band_powers.append(band_power_avg_freq)
-
-        combined_bands = np.concatenate(avg_band_powers, axis=2)
-
-        # EpochsTFRArray behaves just like EpochsTFR, but can be initialized with numpy data:
-        combined_tfr = mne.time_frequency.EpochsTFRArray(
-            info=power.info,
-            data=combined_bands,
-            times=power.times,
-            freqs=np.array(new_freqs),
-            comment="Theta, Alpha, Beta bands",
-            method=method,
-            events=power.events,
-            event_id=power.event_id,
-            metadata=power.metadata
-        )
+            avg_band_powers.append(mne.time_frequency.EpochsTFRArray(
+                info=power.info,
+                data=band_power_avg_freq,
+                times=power.times,
+                freqs=np.array([np.mean([f_min, f_max])]),
+                comment=band_name,
+                method=method,
+                events=power.events,
+                event_id=power.event_id,
+                metadata=power.metadata
+            ))
 
         if self.config.DBG:
             # print(epochs)
-            print(combined_tfr)
+            for tfr in avg_band_powers:
+                print(tfr)
         
-        return combined_tfr
+        return avg_band_powers
     
     def save_subject_tfr(self, tfr: mne.time_frequency.EpochsTFRArray, subject_id: int):
         subj_str = format_subject(subject_id)

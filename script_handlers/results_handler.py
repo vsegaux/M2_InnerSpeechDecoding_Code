@@ -50,23 +50,36 @@ class ResultsHandler:
         ax.axvline(x=self.config.stim_offset, color="k", ls="-") # and offset
         ax.axvspan(self.config.stim_onset, self.config.stim_offset, alpha=0.1, color="black") # plotting the stimulus duration
 
-        # Per-subject plots
-        # sns.lineplot(
-        #     data=all_subj_df, x="time", y="score", units="subject", 
-        #     estimator=None, color="gray", alpha=0.3, ax=ax, lw=1,
-        # )
         if self.config.DBG: print("\nComputing average decoding accuracy")
-        sns.lineplot(
-            data=df, 
-            x="time", 
-            y="score", 
-            ax=ax,
-            lw=2, 
-            estimator="mean", 
-            errorbar=("ci", 95),
-            n_boot=1000,
-            label="Average accuracy"
-        )
+        # Checking if df contains frequency band information:
+        if "band" in df.columns:
+            # Plotting separate lines for each frequency band
+            bands = df["band"].unique()
+            for band in bands:
+                band_df = df[df["band"] == band]
+                sns.lineplot(
+                    data=band_df,
+                    x="time",
+                    y="score",
+                    ax=ax,
+                    lw=2,
+                    estimator="mean",
+                    errorbar=("ci", 95),
+                    n_boot=1000,
+                    label=f"{band} ({self.config.tfr_freq_bands[band][0]}-{self.config.tfr_freq_bands[band][1]} Hz)"
+                )
+        else:
+            sns.lineplot(
+                data=df, 
+                x="time", 
+                y="score", 
+                ax=ax,
+                lw=2, 
+                estimator="mean", 
+                errorbar=("ci", 95),
+                n_boot=1000,
+                label="Average accuracy"
+            )
 
         ax.set_title(
             self._full_title(f"Decoding Accuracy Over Time (Group)"),
@@ -148,15 +161,50 @@ class ResultsHandler:
         
         # mean accros all subjects for each time point
         action_phase_df_mean = action_phase_df.groupby("time")["score"].mean()
-        max_acc = action_phase_df_mean.max()
-        min_acc = action_phase_df_mean.min()
-        auc_above, auc_below = self._compute_AUC_above_and_below(action_phase_df)
-        acc_std = action_phase_df_mean.std()
-        snr = max_acc / baseline_acc_std
-        rmssd = np.sqrt(np.mean(np.diff(action_phase_df_mean.values) ** 2))
 
-        auc_snr = auc_above / auc_below if auc_below > 0 else np.inf
-        auc_snr_2 = auc_above / baseline_auc_above
+        if "band" in action_phase_df.columns:
+            max_acc = []
+            min_acc = []
+            auc_above, auc_below = [], []
+            acc_std = []
+            snr = []
+            rmssd = []
+            auc_snr = []
+            auc_snr_2 = []
+            band_names = []
+
+            bands = action_phase_df["band"].unique()
+            for band in bands:
+                band_df = action_phase_df[action_phase_df["band"] == band].drop(columns=["band"])
+                band_df_mean = band_df.groupby("time")["score"].mean()
+                band_max_acc = band_df_mean.max()
+                band_min_acc = band_df_mean.min()
+                band_auc_above, band_auc_below = self._compute_AUC_above_and_below(band_df)
+                band_acc_std = band_df_mean.std()
+                band_snr = band_max_acc / baseline_acc_std
+                band_rmssd = np.sqrt(np.mean(np.diff(band_df_mean.values) ** 2))
+                band_auc_snr = band_auc_above / band_auc_below if band_auc_below > 0 else np.inf
+                band_auc_snr_2 = band_auc_above / baseline_auc_above
+                band_names.append(band)
+                max_acc.append(band_max_acc)
+                min_acc.append(band_min_acc)
+                auc_above.append(band_auc_above)
+                auc_below.append(band_auc_below)
+                acc_std.append(band_acc_std)
+                snr.append(band_snr)
+                rmssd.append(band_rmssd)
+                auc_snr.append(band_auc_snr)
+                auc_snr_2.append(band_auc_snr_2)
+        else:
+            max_acc = action_phase_df_mean.max()
+            min_acc = action_phase_df_mean.min()
+            auc_above, auc_below = self._compute_AUC_above_and_below(action_phase_df)
+            acc_std = action_phase_df_mean.std()
+            snr = max_acc / baseline_acc_std
+            rmssd = np.sqrt(np.mean(np.diff(action_phase_df_mean.values) ** 2))
+
+            auc_snr = auc_above / auc_below if auc_below > 0 else np.inf
+            auc_snr_2 = auc_above / baseline_auc_above
 
         metrics = {
         # configuration
@@ -201,15 +249,32 @@ class ResultsHandler:
             # Results come after the configuration columns
             "baseline_acc_std": baseline_acc_std,
             "baseline_max_acc": baseline_max_acc,
-            "max_acc": max_acc,
-            "min_acc": min_acc,
-            "acc_std": acc_std,
-            "rmssd": rmssd,
-            "AUC_above": auc_above,
-            "SNR_MaxAcc_on_baselineAccStd": snr,
-            "AUC_SNR_aucAbove_on_aucBelow": auc_snr,
-            "AUC_SNR_aucAbove_on_BaselineAucAbove": auc_snr_2,
         })
+
+
+        if "band" in action_phase_df.columns:
+            for i, band_name in enumerate(band_names):
+                metrics.update({
+                    f"{band_name}_max_acc": max_acc[i],
+                    f"{band_name}_min_acc": min_acc[i],
+                    f"{band_name}_acc_std": acc_std[i],
+                    f"{band_name}_rmssd": rmssd[i],
+                    f"{band_name}_AUC_above": auc_above[i],
+                    f"{band_name}_SNR_MaxAcc_on_baselineAccStd": snr[i],
+                    f"{band_name}_AUC_SNR_aucAbove_on_aucBelow": auc_snr[i],
+                    f"{band_name}_AUC_SNR_aucAbove_on_BaselineAucAbove": auc_snr_2[i],
+            })
+        else:
+            metrics.update({
+                    "max_acc": max_acc,
+                    "min_acc": min_acc,
+                    "acc_std": acc_std,
+                    "rmssd": rmssd,
+                    "AUC_above": auc_above,
+                    "SNR_MaxAcc_on_baselineAccStd": snr,
+                    "AUC_SNR_aucAbove_on_aucBelow": auc_snr,
+                    "AUC_SNR_aucAbove_on_BaselineAucAbove": auc_snr_2,
+            })
 
         return metrics
 

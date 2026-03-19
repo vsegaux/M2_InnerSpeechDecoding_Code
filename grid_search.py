@@ -50,15 +50,15 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Grid Search")):
     all_subj_data = []
     
     for subject in tqdm(cfg.subjects, desc=f"Current trial ({run_idx})", leave=False):
-        try:
-            epochs = data_loader.load_subject_epochs(subject)
-            subj_mean_score = analysis_class.run_decoding(epochs)
-            subj_df = analysis_class.format_results(subj_mean_score, epochs.times, subject)
-            all_subj_data.append(subj_df)
+        epochs = data_loader.load_subject_epochs(subject)
+        # epochs might be a list, if TFR is computed
+        subj_mean_score = analysis_class.run_decoding_wrapper(epochs, subject)
+        # subje_mean_score is either np.array or list[np.array]
+        times = epochs[0].times if isinstance(epochs, list) else epochs.times
+        subj_df = analysis_class.format_results(subj_mean_score, times, subject)
+        all_subj_data.append(subj_df)
 
-            del epochs
-        except Exception as e:
-            print(f"Error processing Subject {subject} in Run {run_idx}: {e}")
+        del epochs
 
     trial_df = pd.concat(all_subj_data, ignore_index=True)
     # trial_df columns:
@@ -68,14 +68,17 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Grid Search")):
 
     metrics = results_class.compute_metrics(trial_df, run_idx)
 
-    tqdm.write(f"Trial {run_idx:<2} | AUC_above: {metrics['AUC_above']:.3f} | Max Accuracy: {metrics['max_acc']:.2f}") 
+    if cfg.test_type == "TIME":
+        tqdm.write(f"Trial {run_idx:<2} | AUC_above: {metrics['AUC_above']:.3f} | Max Accuracy: {metrics['max_acc']:.2f}") 
+    else: # TFR
+        for band_name, (f_min, f_max) in cfg.tfr_freq_bands.items():
+            tqdm.write(f"Trial {run_idx:<2} | {band_name} | AUC_above: {metrics[f'{band_name}_AUC_above']:.3f} | Max Accuracy: {metrics[f'{band_name}_max_acc']:.2f}") 
 
     grid_results_summary.append(metrics)
 
 summary_df = pd.DataFrame(grid_results_summary)
 print("\n--- GRID SEARCH SUMMARY ---")
-print(summary_df.sort_values(by="AUC_above", ascending=False))
-
+print(summary_df)
 
 import datetime
 timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
