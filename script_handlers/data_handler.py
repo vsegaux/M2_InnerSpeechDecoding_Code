@@ -7,6 +7,7 @@ import math
 import pandas as pd
 import hashlib
 import json
+import gc
 from typing import Optional
 from lib.utils import ensure_dir
 import matplotlib.pyplot as plt
@@ -113,11 +114,15 @@ class EEGDataLoader:
         combined_epochs = mne.concatenate_epochs(all_epochs, add_offset=True, verbose="ERROR")
         combined_events = np.vstack(all_events)
         
+        del all_epochs
+        del all_events
+        
         if type == "EEG":
             combined_epochs.set_montage(self.montage)
 
         if self.config.DBG: print(f"\nUpdating events for subj-{subject_id}")
         combined_epochs = self._update_events(combined_epochs, combined_events)
+        del combined_events
 
         if self.config.avg_n_trials is not None:
             if self.config.DBG: print(f"\nAveraging trials ({self.config.avg_n_trials}) for subj-{subject_id}")
@@ -192,6 +197,11 @@ class EEGDataLoader:
             new_events[:, 2] = event_val
             all_new_events.append(new_events) # timestamps are kept empty for now
 
+            del condition_epochs
+            del data
+            del averaged_bin
+            del new_events
+
         final_data = np.concatenate(all_averaged_data, axis=0)
         final_events = np.concatenate(all_new_events, axis=0)
         final_events[:, 0] = np.arange(len(final_events)) # timestamps are simply given as an order, should work...?
@@ -204,6 +214,9 @@ class EEGDataLoader:
             event_id=epochs.event_id,
             verbose=False
         )
+
+        del final_data
+        del final_events
         
         return averaged_epochs
 
@@ -274,11 +287,14 @@ class EEGDataLoader:
 
     def _build_band_tfrs_from_power(self, power, method: str = None) -> list[mne.time_frequency.EpochsTFRArray]:
         method = method or self.config.tfr_method
+        full_data = power.get_data()
+        freqs = np.asarray(power.freqs)
 
         avg_band_powers = []
         for band_name, (f_min, f_max) in self.fbands.items():
             if self.config.DBG: print(f"Computing Band TFR for {band_name} band")
-            bp_data = power.get_data(fmin=f_min, fmax=f_max)
+            freq_mask = (freqs >= f_min) & (freqs <= f_max)
+            bp_data = full_data[:, :, freq_mask, :]
             band_power_avg_freq = bp_data.mean(axis=2, keepdims=True)
 
             avg_band_powers.append(
@@ -295,6 +311,7 @@ class EEGDataLoader:
                 )
             )
 
+        del full_data
         return avg_band_powers
 
     def _plot_tfr_grid(self, tfr_obj, condition_keys: list[str], title_prefix: str, picks: Optional[list] = None):
@@ -312,6 +329,8 @@ class EEGDataLoader:
                 ax.set_title(f"{title_prefix} | {condition_key} (no data)")
                 ax.set_xlabel("Time (s)")
                 ax.set_ylabel("Power")
+                del cond_data
+                del cond_tfr
                 continue
 
             # TODO: Allow for epoch (0) or channel (1) specific display?
@@ -328,6 +347,7 @@ class EEGDataLoader:
                 )
                 fig.colorbar(image, ax=ax, pad=0.01)
                 ax.set_ylabel("Frequency (Hz)")
+                del image
             else:
                 ax.plot(times, mean_tfr[0], color="tab:blue", linewidth=1.4)
                 ax.axhline(0, color="black", linestyle=":", linewidth=0.9)
@@ -338,6 +358,10 @@ class EEGDataLoader:
             ax.set_title(f"{title_prefix} | {condition_key}")
             ax.set_xlabel("Time (s)")
 
+            del mean_tfr
+            del cond_data
+            del cond_tfr
+
         fig.tight_layout()
         return fig
 
@@ -347,11 +371,14 @@ class EEGDataLoader:
 
         fig = self._plot_tfr_grid(full_tfr, condition_keys=condition_keys, title_prefix="Full TFR", picks=picks)
         self._save_figure(fig, f"S{subject_id:02d}_TFR_full", dpi=200)
+        del fig
         for i, (band, (fmin, fmax)) in enumerate(self.config.tfr_freq_bands.items()):
             fig = self._plot_tfr_grid(band_tfrs[i], condition_keys=condition_keys, title_prefix=f"{band} ({fmin}-{fmax} Hz)", picks=picks)
             self._save_figure(fig, f"S{subject_id:02d}_TFR_{band}_{fmin}_{fmax}", dpi=200)
+            del fig
 
         if show: plt.show()
+        gc.collect()
     
     def compute_tfr_from_epochs(self,
         epochs: mne.Epochs,
@@ -369,7 +396,9 @@ class EEGDataLoader:
         tfr_cache_path = self._get_subject_tfr_cache_path(subject_id)
         if tfr_cache_path.exists() and not force_default:
             if self.config.DBG: print(f"Loading cached TFR for subj-{subject_id} from {tfr_cache_path}")
-            return self.load_subject_tfr(subject_id)
+            cached_tfr = self.load_subject_tfr(subject_id)
+            gc.collect()
+            return cached_tfr
         else:
             if self.config.DBG: print(f"Computing TFR for subj-{subject_id} and caching to {tfr_cache_path}")
 
@@ -397,6 +426,9 @@ class EEGDataLoader:
             # print(epochs)
             for tfr in avg_band_powers:
                 print(tfr)
+
+        del full_tfr
+        gc.collect()
         
         self.save_subject_tfr(avg_band_powers, subject_id)
 
