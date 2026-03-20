@@ -11,6 +11,7 @@ import gc
 from typing import Optional
 from lib.utils import ensure_dir
 import matplotlib.pyplot as plt
+import matplotlib.colors as mcolors
 
 class EEGDataLoader:
     def __init__(self, config: Configuration):
@@ -344,6 +345,7 @@ class EEGDataLoader:
                     aspect="auto",
                     extent=[times[0], times[-1], freqs[0], freqs[-1]],
                     cmap="RdBu_r",
+                    norm=mcolors.CenteredNorm()
                 )
                 fig.colorbar(image, ax=ax, pad=0.01)
                 ax.set_ylabel("Frequency (Hz)")
@@ -396,21 +398,21 @@ class EEGDataLoader:
         tfr_cache_path = self._get_subject_tfr_cache_path(subject_id)
         if tfr_cache_path.exists() and not force_default:
             if self.config.DBG: print(f"Loading cached TFR for subj-{subject_id} from {tfr_cache_path}")
-            cached_tfr = self.load_subject_tfr(subject_id)
-            gc.collect()
-            return cached_tfr
+            full_tfr = self.load_subject_tfr(subject_id)
         else:
             if self.config.DBG: print(f"Computing TFR for subj-{subject_id} and caching to {tfr_cache_path}")
+            full_tfr = self._compute_full_tfr(
+                epochs,
+                method=method,
+                baseline=baseline,
+                baseline_mode=baseline_mode,
+                picks=picks,
+                n_jobs=n_jobs,
+                decim=decim,
+            )
+            if self.config.DBG: print(full_tfr)
+            self.save_subject_tfr(full_tfr, subject_id)
 
-        full_tfr = self._compute_full_tfr(
-            epochs,
-            method=method,
-            baseline=baseline,
-            baseline_mode=baseline_mode,
-            picks=picks,
-            n_jobs=n_jobs,
-            decim=decim,
-        )
         avg_band_powers = self._build_band_tfrs_from_power(full_tfr, method=method)
 
         if visualize:
@@ -430,8 +432,6 @@ class EEGDataLoader:
         del full_tfr
         gc.collect()
         
-        self.save_subject_tfr(avg_band_powers, subject_id)
-
         return avg_band_powers
 
     def _build_tfr_cache_payload(self) -> dict:
