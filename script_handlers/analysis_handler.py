@@ -19,6 +19,31 @@ from skorch import NeuralNetClassifier
 from sklearn.preprocessing import FunctionTransformer
 from sklearn.preprocessing import LabelEncoder
 
+class BasicMLP(nn.Module): # https://braindecode.org/1.3/auto_examples/advanced_training/plot_temporal_generalization.html
+    """Simple 3 Layer MLP with GELU Activations between first
+    and second layer and second and third layers
+    """
+
+    def __init__(self, n_chans, n_outputs):
+        super().__init__()
+        self.n_chans = n_chans
+        self.n_classes = n_outputs
+        self.n_times = 1 # No time window
+
+        self.norm = nn.BatchNorm1d(self.n_chans, affine=False)
+
+        self.model = nn.Sequential(
+            nn.Linear(self.n_chans, self.n_chans),
+            nn.GELU(),
+            nn.Linear(self.n_chans, self.n_chans),
+            nn.GELU(),
+            nn.Linear(self.n_chans, self.n_classes),
+        )
+
+    def forward(self, x):
+        x_norm = self.norm(x)
+        return self.model(x_norm)
+
 # TODO: Inspect potential memory leak with CNN classifier.
 class SingleTimePointCNN(nn.Module):
     def __init__(self, n_classes=2, out_chans=16, inner_features=8):
@@ -110,6 +135,29 @@ class AnalysisHandler:
             # Not wrapped in LinearModel (TODO: adapt later sensor contrib/patterns etc...)
             steps.append(cnn_model)
 
+        elif self.config.classifier_type.lower() == "mlp":
+
+            n_chans = 256 if self.config.hilbert else 128 # TIME configuration
+            n_chans = len(self.config.tfr_freq_bands)*128 if self.config.test_type == "TFR" else n_chans
+            
+            mlp_model = NeuralNetClassifier(
+                BasicMLP(
+                    n_chans= n_chans,
+                    n_outputs=self.config.class_per_condition[self.config.test_condition],
+                ),
+                criterion=nn.CrossEntropyLoss,
+                optimizer=torch.optim.Adam,
+                lr=self.config.cnn_lr,
+                max_epochs=self.config.cnn_max_epochs,
+                batch_size=self.config.cnn_batch_size,
+                train_split=None, # Disable internal Skorch validation to let sklearn handle CV
+                iterator_train__shuffle=True,
+                verbose=0, # Keeps the console clean during SlidingEstimator
+                device='cuda' if torch.cuda.is_available() else 'cpu'
+            )
+            # Not wrapped in LinearModel (TODO: adapt later sensor contrib/patterns etc...)
+            steps.append(mlp_model)
+
         else:
             raise ValueError(f"Unsupported classifier: {self.config.classifier_type}")
             
@@ -180,7 +228,7 @@ class AnalysisHandler:
         scores = cross_val_multiscore(
             time_decod, X, y, 
             cv=self.config.cv_folds, 
-            n_jobs=-1,
+            n_jobs=1 if self.config.classifier_type == "mlp" else -1, # # n_jobs=1 because PyTorch models cannot be pickled and pickling is called by joblib when n_jobs > 
             verbose=False
         )
         
@@ -355,7 +403,7 @@ class AnalysisHandler:
         
         time_gen = GeneralizingEstimator(
             self.pipeline, 
-            n_jobs=2, 
+            n_jobs=1 if self.config.classifier_type == "mlp" else 2,
             scoring= "accuracy" if multi_class else "roc_auc", 
             verbose=self.config.DBG
         )
@@ -406,7 +454,7 @@ class AnalysisHandler:
 
         time_gen = GeneralizingEstimator(
             self.pipeline, 
-            n_jobs=2,
+            n_jobs=1 if self.config.classifier_type == "mlp" else 2,
             scoring="accuracy" if multi_class else "roc_auc", 
             verbose=self.config.DBG
         )

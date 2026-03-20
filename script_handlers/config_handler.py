@@ -31,7 +31,7 @@ class Configuration:
     # TFR parameters
     tfr_method: str = "morlet"
     tfr_fmin: float = 4.0
-    tfr_fmax: float = 40.0
+    tfr_fmax: float = 31.0
     tfr_baseline: Optional[Tuple[float, float]] = (-0.5, 0)
     tfr_baseline_mode: str = "ratio"
     tfr_decim: int = 1
