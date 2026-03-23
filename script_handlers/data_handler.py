@@ -470,7 +470,7 @@ class EEGDataLoader:
                     aspect="auto",
                     extent=[times[0], times[-1], freqs[0], freqs[-1]],
                     cmap="RdBu_r",
-                    norm=mcolors.CenteredNorm()
+                    norm=mcolors.CenteredNorm(vcenter=1 if self.config.tfr_baseline_mode == "ratio" else 0)
                 )
                 fig.colorbar(image, ax=ax, pad=0.01)
                 ax.set_ylabel("Frequency (Hz)")
