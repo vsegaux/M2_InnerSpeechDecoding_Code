@@ -30,21 +30,20 @@ class BasicMLP(nn.Module): # https://braindecode.org/1.3/auto_examples/advanced_
         self.n_classes = n_outputs
         self.n_times = 1 # No time window
 
-        self.norm = nn.BatchNorm1d(self.n_chans, affine=False)
-        # To normalize accross channels instead of batches, if batches are of size 1 by bad luck..?
-        # self.norm = nn.LayerNorm(self.n_chans, elementwise_affine=False)
+        # No normalization as it was done with StandardScaler already
 
-        self.model = nn.Sequential(
-            nn.Linear(self.n_chans, self.n_chans),
-            nn.GELU(),
-            nn.Linear(self.n_chans, self.n_chans),
-            nn.GELU(),
-            nn.Linear(self.n_chans, self.n_classes),
+        self.model = nn.Sequential( # from Dirani & Pylkänen - 2024
+            nn.Linear(self.n_chans, 100),
+            nn.ReLU(),
+            nn.Linear(100, 50),
+            nn.ReLU(),
+            nn.Linear(50, 10),
+            nn.ReLU(),
+            nn.Linear(10, self.n_classes),
         )
 
     def forward(self, x):
-        x_norm = self.norm(x)
-        return self.model(x_norm)
+        return self.model(x)
 
 # TODO: Inspect potential memory leak with CNN classifier.
 class SingleTimePointCNN(nn.Module):
@@ -151,6 +150,8 @@ class AnalysisHandler:
                 ),
                 criterion=nn.CrossEntropyLoss,
                 optimizer=torch.optim.Adam,
+                optimizer__lr=self.config.cnn_lr, # 0.001 from Dirani & Pylkänen - 2024
+                optimizer__weight_decay=0.0001, # L2 regularization from Dirani & Pylkänen - 2024
                 lr=self.config.cnn_lr,
                 max_epochs=self.config.cnn_max_epochs,
                 batch_size=self.config.cnn_batch_size,
