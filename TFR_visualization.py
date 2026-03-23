@@ -26,7 +26,7 @@ if cfg.DBG: print(cfg)
 data_loader = EEGDataLoader(cfg)
 
 for subject in tqdm(cfg.subjects, desc=f"Subjects"):
-    epochs = data_loader.load_subject_epochs(subject, visualize_tfr=True, force_default=False)
+    epochs = data_loader.load_subject_epochs(subject, visualize_tfr=True, force_compute=True)
 
     del epochs
     gc.collect()
