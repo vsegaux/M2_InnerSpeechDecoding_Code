@@ -85,7 +85,7 @@ class EEGDataLoader:
         sess_str = format_session(session_id)
         return Path(self.root_dir, "derivatives", self.config.data_type or "", subj_str, sess_str, f"{subj_str}_{sess_str}")
 
-    def load_subject_epochs(self, subject_id: int, type: str = "EEG", force_default: bool = True, visualize_tfr: bool = False) -> mne.Epochs:
+    def load_subject_epochs(self, subject_id: int, type: str = "EEG", force_compute: bool = False, visualize_tfr: bool = False) -> mne.Epochs:
         if self.config.DBG: print(f"\nLoading data for subj-{subject_id}")
         # force_default no longer used for alignment, but for TFR instead
         # if self.config.test_condition in ["PUDLR", "PUD", "PLR"] and not force_default:
@@ -94,63 +94,187 @@ class EEGDataLoader:
         all_epochs = []
         all_events = []
 
+        # no loading if results already exist.. TODO: Risky..?
+        results_path = Path(f"{self.config.results_path}/subj{subject_id}_results.csv")
+        if results_path.exists() and not force_compute:
+            return None
+
+        load_epochs = True
+        tfr_cache_path = self._get_subject_tfr_cache_path(subject_id)
+        if tfr_cache_path.exists() and not force_compute and self.config.test_type == "TFR":
+            load_epochs = False if (type == "EEG") else True
+            combined_epochs = None
+
         for session in self.config.sessions:
             path_prefix = self._get_subject_path(subject_id, session)
             if self.config.DBG: print(f"\nData path: {path_prefix}")
             
-            if type == "EEG":
-                epochs = mne.read_epochs(f"{path_prefix}_eeg-epo.fif", verbose="ERROR")
-            elif type == "EMG":
-                epochs = mne.read_epochs(f"{path_prefix}_emg-epo.fif", verbose="ERROR")
-                # Keeping only mouth related channels
-                # epochs.info["bads"] = ["EXG1", "EXG2", "EXG3", "EXG4", "EXG5", "EXG6"] # Removing reference and eye-related channels
+            if load_epochs:
+                if type == "EEG":
+                    epochs = mne.read_epochs(f"{path_prefix}_eeg-epo.fif", verbose="ERROR")
+                elif type == "EMG":
+                    epochs = mne.read_epochs(f"{path_prefix}_emg-epo.fif", verbose="ERROR")
+                    # Keeping only mouth related channels
+                    # epochs.info["bads"] = ["EXG1", "EXG2", "EXG3", "EXG4", "EXG5", "EXG6"] # Removing reference and eye-related channels
+                all_epochs.append(epochs)
             try:
                 events = pd.read_csv(f"{path_prefix}_events.dat").to_numpy()
             except Exception:
                 events = np.load(f"{path_prefix}_events.dat", allow_pickle=True)
 
-            all_epochs.append(epochs)
             all_events.append(events)
 
-        combined_epochs = mne.concatenate_epochs(all_epochs, add_offset=True, verbose="ERROR")
+        if load_epochs:
+            combined_epochs = mne.concatenate_epochs(all_epochs, add_offset=True, verbose="ERROR")
         combined_events = np.vstack(all_events)
         
         del all_epochs
         del all_events
         
-        if type == "EEG":
+        if type == "EEG" and load_epochs:
             combined_epochs.set_montage(self.montage)
 
-        if self.config.DBG: print(f"\nUpdating events for subj-{subject_id}")
-        combined_epochs = self._update_events(combined_epochs, combined_events)
+        if load_epochs:
+            if self.config.DBG: print(f"\nUpdating events for subj-{subject_id}")
+            combined_epochs = self._update_events(combined_epochs, combined_events)
         del combined_events
 
-        if self.config.avg_n_trials is not None:
+        if self.config.avg_n_trials is not None and load_epochs:
             if self.config.DBG: print(f"\nAveraging trials ({self.config.avg_n_trials}) for subj-{subject_id}")
             combined_epochs = self._average_n_trials(combined_epochs, self.config.avg_n_trials)
 
-        combined_epochs = self._get_condition_epochs(combined_epochs)
+        if load_epochs:
+            combined_epochs = self._get_condition_epochs(combined_epochs)
         # Dropping bad epochs this late to prevent them from impacting events
-        if type == "EEG":
+        if type == "EEG" and load_epochs:
             # TODO: Add parameter? Maybe a parameter array..
             threshold = 200e-6 if subject_id == 2 else 150e-6
             combined_epochs = combined_epochs.drop_bad(reject={"eeg": threshold}, verbose=self.config.DBG)
 
-        if self.config.DBG:
+        if self.config.DBG and load_epochs:
             # combined_epochs.plot_drop_log()
             drop_stats = combined_epochs.drop_log_stats()
             print(f"Subject {subject_id}: Total drop percentage: {drop_stats}%")
 
         if self.config.test_type == "TFR":
-            combined_epochs = self.compute_tfr_from_epochs(combined_epochs, subject_id=subject_id, visualize=visualize_tfr, force_default=force_default)
+            combined_epochs = self.compute_tfr_from_epochs(combined_epochs, subject_id=subject_id, visualize=visualize_tfr, force_compute=force_compute)
+            for epoch in combined_epochs:
+                epoch = epoch.apply_baseline(baseline=self.config.tfr_baseline, mode=self.config.tfr_baseline_mode, verbose=self.config.DBG)
 
         # From here on, combined_epochs MIGHT be a list (if TFR is computed).
 
         if self.config.DBG: print(f"\nCropping from {self.config.t_start}s to {self.config.t_end}s for subj-{subject_id}")
         combined_epochs = self._crop(combined_epochs)
 
+        if self.config.ds_rate_avg is not None:
+            if self.config.DBG: print(f"\nAveraging samples to match final sampling rate ({self.config.ds_rate_avg}) for subj-{subject_id}")
+            combined_epochs = self._average_samples(combined_epochs)
+
         return combined_epochs
     
+    def _average_samples(self, epochs):
+        if self.config.test_type == "TFR":
+            current_sfreq = epochs[0].info['sfreq']
+        else:
+            current_sfreq = epochs.info['sfreq']
+        
+        factor = int(np.round(current_sfreq / self.config.ds_rate_avg))
+
+        if self.config.DBG: print(f"Current sampling rate: {current_sfreq}, target: {self.config.ds_rate_avg}; Factor: {factor}")
+        if factor <= 1:
+            return epochs
+
+        if self.config.test_type == "TFR":
+            binned_epochs = []
+
+            for epoch in epochs: # epochs is a mne.time_frequency.EpochsTFRArray
+                new_data, new_times = epoch.get_data(return_times=True)
+
+                # print(f"Epoch data shape: {new_data.shape}, times shape: {new_times.shape}")
+                # print(f"Epoch times: {new_times}")
+                new_data = self._bin_average(new_data, factor)
+                new_times = self._bin_average(new_times, factor)
+
+                new_events = epoch.events.copy()
+                # print(f"Epoch events: {new_events}")
+                new_events[:, 0] = new_events[:, 0] // factor
+                sort_idx = np.argsort(new_events[:, 0])
+                new_events = new_events[sort_idx]
+                new_data = new_data[sort_idx]
+
+                # making sure there are no duplicates
+                for i in range(1, len(new_events)):
+                    if new_events[i, 0] <= new_events[i-1, 0]:
+                        new_events[i, 0] = new_events[i-1, 0] + 1
+            
+                new_metadata = epoch.metadata.iloc[sort_idx] if epoch.metadata is not None else None
+                # print(f"Epoch events after binning: {new_events}")
+
+                # print(f"Epoch data shape: {new_data.shape}, times shape: {new_times.shape}")
+                # print(f"Epoch times: {new_times}")
+
+                new_info = epoch.info.copy()
+                with new_info._unlock():  # Prevents MNE strict-mode errors
+                    new_info['sfreq'] = self.config.ds_rate_avg
+
+
+                binned_epochs.append(mne.time_frequency.EpochsTFRArray(
+                    info=new_info,
+                    data=new_data,
+                    times=new_times,
+                    freqs=epoch.freqs,
+                    # comment=epoch.comment,
+                    method=epoch.method,
+                    events=new_events,
+                    event_id=epoch.event_id,
+                    metadata=new_metadata,
+                ))
+                # print(binned_epochs[-1])
+
+            return binned_epochs
+        else:
+            new_data = self._bin_average(epochs.get_data(copy=True), factor)
+            new_times = self._bin_average(epochs.times, factor)
+            # print(f"Epoch data shape:times shape: {epochs.times.shape}")
+            # print(f"Epoch data shape: {new_data.shape}, times shape: {new_times.shape}")
+            new_info = epochs.info.copy()
+            with new_info._unlock():
+                new_info['sfreq'] = self.config.ds_rate_avg
+            
+            # Scale event sample indices
+            new_events = epochs.events.copy()
+            new_events[:, 0] = new_events[:, 0] // factor
+            sort_idx = np.argsort(new_events[:, 0])
+            new_events = new_events[sort_idx]
+            new_data = new_data[sort_idx]
+
+            # making sure there are no duplicates
+            for i in range(1, len(new_events)):
+                if new_events[i, 0] <= new_events[i-1, 0]:
+                    new_events[i, 0] = new_events[i-1, 0] + 1
+        
+            new_metadata = epochs.metadata.iloc[sort_idx] if epochs.metadata is not None else None
+            
+            binned_epochs = mne.EpochsArray(
+                data=new_data, 
+                info=new_info, 
+                events=new_events, 
+                event_id=epochs.event_id, 
+                metadata=new_metadata,
+                tmin=new_times[0],  # Ensures the time axis starts correctly
+                verbose=self.config.DBG
+            )
+            return binned_epochs
+
+    def _bin_average(self, data, factor):
+        n_times = data.shape[-1]
+        n_bins = n_times // factor
+        
+        data_truncated = data[..., :n_bins * factor] # handle not full bins
+        # times become (n_bins, factor) for easy averaging
+        new_shape = list(data_truncated.shape[:-1]) + [n_bins, factor]
+        return data_truncated.reshape(new_shape).mean(axis=-1)
+
     def save_aligned_epochs(self, epochs: mne.Epochs, subject_id: int, type: str = "EEG"):
         subj_str = format_subject(subject_id)
         path_prefix = Path(self.root_dir, "derivatives", self.config.data_type or "", subj_str, f"{subj_str}_aligned_2")
@@ -231,8 +355,8 @@ class EEGDataLoader:
         return epochs
     
     def _crop(self, epochs):
-        if isinstance(epochs, mne.Epochs):
-            epochs.crop(tmin=self.config.t_start, tmax=self.config.t_end)
+        if isinstance(epochs, mne.BaseEpochs): # mne.Epochs AND mne.EpochsArray
+            epochs = epochs.crop(tmin=self.config.t_start, tmax=self.config.t_end)
         elif isinstance(epochs, list):
             epochs = [epoch.crop(tmin=self.config.t_start, tmax=self.config.t_end) for epoch in epochs]
         return epochs
@@ -281,8 +405,9 @@ class EEGDataLoader:
             verbose=self.config.DBG,
         )
 
-        if baseline is not None:
-            power.apply_baseline(baseline=baseline, mode=baseline_mode, verbose=self.config.DBG)
+        # Done at runtime to be able to change parameters:
+        # if baseline is not None:
+        #     power.apply_baseline(baseline=baseline, mode=baseline_mode, verbose=self.config.DBG)
 
         return power
 
@@ -392,11 +517,11 @@ class EEGDataLoader:
         n_jobs: int = None,
         decim: int = None,
         visualize: bool = False,
-        force_default: bool = False) -> list[mne.time_frequency.EpochsTFRArray]:
+        force_compute: bool = False) -> list[mne.time_frequency.EpochsTFRArray]:
 
         # Managing potentially cached data
         tfr_cache_path = self._get_subject_tfr_cache_path(subject_id)
-        if tfr_cache_path.exists() and not force_default:
+        if tfr_cache_path.exists() and not force_compute:
             if self.config.DBG: print(f"Loading cached TFR for subj-{subject_id} from {tfr_cache_path}")
             full_tfr = self.load_subject_tfr(subject_id)
         else:

@@ -31,6 +31,8 @@ class BasicMLP(nn.Module): # https://braindecode.org/1.3/auto_examples/advanced_
         self.n_times = 1 # No time window
 
         self.norm = nn.BatchNorm1d(self.n_chans, affine=False)
+        # To normalize accross channels instead of batches, if batches are of size 1 by bad luck..?
+        # self.norm = nn.LayerNorm(self.n_chans, elementwise_affine=False)
 
         self.model = nn.Sequential(
             nn.Linear(self.n_chans, self.n_chans),
@@ -138,8 +140,10 @@ class AnalysisHandler:
         elif self.config.classifier_type.lower() == "mlp":
 
             n_chans = 256 if self.config.hilbert else 128 # TIME configuration
-            n_chans = len(self.config.tfr_freq_bands)*128 if self.config.test_type == "TFR" else n_chans
-            
+            # each band is computed separately, so no multiplication needed:
+            # n_chans = len(self.config.tfr_freq_bands)*128 if self.config.test_type == "TFR" else n_chans
+            n_chans = 128 if self.config.test_type == "TFR" else n_chans
+
             mlp_model = NeuralNetClassifier(
                 BasicMLP(
                     n_chans= n_chans,
@@ -152,6 +156,7 @@ class AnalysisHandler:
                 batch_size=self.config.cnn_batch_size,
                 train_split=None, # Disable internal Skorch validation to let sklearn handle CV
                 iterator_train__shuffle=True,
+                iterator_train__drop_last=True,
                 verbose=0, # Keeps the console clean during SlidingEstimator
                 device='cuda' if torch.cuda.is_available() else 'cpu'
             )

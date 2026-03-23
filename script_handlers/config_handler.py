@@ -19,6 +19,7 @@ class Configuration:
     t_start: float = -0.5
     t_end: float = 2.0
     avg_n_trials: Optional[int] = None
+    ds_rate_avg: Optional[int] = None # Final downsampling rate, obtained by averaging appropriatly over times
     
     classifier_type: str = "logistic"  # Options: "logistic", "svm", "lda"
     logistic_C: float = 1.0 # Smaller => stronger regularization
@@ -77,6 +78,8 @@ class Configuration:
             parts.append("hilbert")
         if self.avg_n_trials is not None:
             parts.append(f"AVG{self.avg_n_trials}")
+        if self.ds_rate_avg is not None:
+            parts.append(f"DS{self.ds_rate_avg}")
         if self.logistic_C is not None and self.classifier_type == "logistic":
             parts.append(f"C{self.logistic_C}")
         if self.logistic_penalty is not None and self.classifier_type == "logistic":

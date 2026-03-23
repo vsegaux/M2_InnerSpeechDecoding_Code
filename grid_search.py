@@ -9,6 +9,7 @@ import argparse
 from pathlib import Path
 from lib.utils import ensure_dir
 from script_handlers.validation import validate_analysis_inputs, raise_if_missing
+import numpy as np
 
 import json
 
@@ -52,11 +53,13 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Grid Search")):
         # epochs might be a list, if TFR is computed
         subj_mean_score = analysis_class.run_decoding_wrapper(epochs, subject)
         # subje_mean_score is either np.array or list[np.array]
-        times = epochs[0].times if isinstance(epochs, list) else epochs.times
+        # no need for times if the results are already a formatted DataFrame
+        times = None if epochs is None else (epochs[0].times if isinstance(epochs, list) else epochs.times)
         subj_df = analysis_class.format_results(subj_mean_score, times, subject)
         all_subj_data.append(subj_df)
 
         del epochs
+        gc.collect() # garbage collector
 
     trial_df = pd.concat(all_subj_data, ignore_index=True)
     # trial_df columns:
