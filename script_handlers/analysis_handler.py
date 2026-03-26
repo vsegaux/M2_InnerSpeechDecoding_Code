@@ -10,6 +10,7 @@ from sklearn.svm import SVC
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 from sklearn.decomposition import PCA
 from sklearn.pipeline import make_pipeline
+from sklearn.model_selection import train_test_split
 import numpy as np
 import mne
 
@@ -18,6 +19,9 @@ import torch.nn as nn
 from skorch import NeuralNetClassifier
 from sklearn.preprocessing import FunctionTransformer
 from sklearn.preprocessing import LabelEncoder
+
+def cast_to_float32_func(X):
+    return X.astype(np.float32)
 
 class BasicMLP(nn.Module): # https://braindecode.org/1.3/auto_examples/advanced_training/plot_temporal_generalization.html
     """Simple 3 Layer MLP with GELU Activations between first
@@ -88,7 +92,7 @@ class AnalysisHandler:
 
         multi_class = False if self.config.class_per_condition[self.config.test_condition] == 2 else True
 
-        cast_to_float32 = FunctionTransformer(lambda X: X.astype(np.float32), validate=False)
+        cast_to_float32 = FunctionTransformer(cast_to_float32_func, validate=False)
 
         steps = [StandardScaler(), cast_to_float32]
 
@@ -240,30 +244,54 @@ class AnalysisHandler:
         
         return scores.mean(axis=0)
     
-    def fit_decoding_model(self, epochs, subject_id, force_recompute=False):
+    def fit_decoding_model_wrapper(self, epochs, subject_id, force_recompute=False):
+        if isinstance(epochs, list):
+            fitted_models = []
+            for i, band_epochs in enumerate(epochs):
+                band_name = list(self.config.tfr_freq_bands.keys())[i]
+                model = self.fit_decoding_model(band_epochs, subject_id, band_name, force_recompute=force_recompute)
+                fitted_models.append(model)
+            return fitted_models
+        else:
+            return self.fit_decoding_model(epochs, subject_id, force_recompute=force_recompute)
 
+    def fit_decoding_model(self, epochs, subject_id, band_name=None, force_recompute=False):
         if not force_recompute:
             try:
                 if self.config.DBG: print(f"\nTrying to load existing sliding estimator for Subject {subject_id}...")
-                return self._load_sliding_estimator(subject_id)
+                sliding_est = self._load_sliding_estimator(subject_id, band_name)
+                if not band_name and self.config.hilbert:
+                    if self.config.DBG: print(f"\nResults loaded, applying Hilbert transform to epochs")
+                    epochs = epochs.apply_hilbert(picks=None,
+                                                n_jobs=-1,
+                                                n_fft=None,
+                                                verbose=False)
+                return sliding_est
             except FileNotFoundError:
                 if self.config.DBG: print(f"No existing sliding estimator found for Subject {subject_id}. Fitting a new one...")
 
         multi_class = False if self.config.class_per_condition[self.config.test_condition] == 2 else True
 
-        if self.config.hilbert == True:
-            if self.config.DBG: print(f"\nApplying Hilbert transform")
-            epochs = epochs.apply_hilbert(picks=None,
-                                          n_jobs=-1,
-                                          n_fft=None,
-                                          verbose=False)
-            X_complex = epochs.get_data()
-            real_part = np.real(X_complex)
-            imag_part = np.imag(X_complex)
+        if self.config.test_type == "TFR":
+            if self.config.DBG: print(f"\nExtracting and reshaping TFR data for decoding")
+            X_raw = epochs.get_data() # Shape: (n_epochs, n_channels, n_freqs, n_times)
+            n_epochs, n_channels, n_freqs, n_times = X_raw.shape
+            X = X_raw.reshape(n_epochs, n_channels * n_freqs, n_times)
+            
+        else: # TIME configuration
+            if self.config.hilbert == True:
+                if self.config.DBG: print(f"\nApplying Hilbert transform")
+                epochs = epochs.apply_hilbert(picks=None,
+                                            n_jobs=-1,
+                                            n_fft=None,
+                                            verbose=False)
+                X_complex = epochs.get_data()
+                real_part = np.real(X_complex)
+                imag_part = np.imag(X_complex)
 
-            X = np.concatenate([real_part, imag_part], axis=1)
-        else:
-            X = epochs.get_data()
+                X = np.concatenate([real_part, imag_part], axis=1)
+            else:
+                X = epochs.get_data()
 
         y = epochs.events[:, -1]
         y = LabelEncoder().fit_transform(y)
@@ -278,15 +306,23 @@ class AnalysisHandler:
         )
         # fit() return the slidingestimator with weights, cross_val_multiscore doesn't save them and just returns scores.
         time_decod.fit(X, y)
-        self._save_sliding_estimator(time_decod, subject_id)
+        self._save_sliding_estimator(time_decod, subject_id, band_name)
         return time_decod
     
-    def _save_sliding_estimator(self, time_decod, subject_id):
-        output_file = build_subject_file(self.config.results_path, subject_id, "sliding_estimator.npy", create_dir=True)
+    def _save_sliding_estimator(self, time_decod, subject_id, band_name=None):
+        if band_name:
+            filename = f"sliding_estimator_{band_name}.npy"
+        else:
+            filename = "sliding_estimator.npy"
+        output_file = build_subject_file(self.config.results_path, subject_id, filename, create_dir=True)
         np.save(file=output_file, arr=time_decod)
     
-    def _load_sliding_estimator(self, subject_id):
-        path = build_subject_file(self.config.results_path, subject_id, "sliding_estimator.npy")
+    def _load_sliding_estimator(self, subject_id, band_name=None):
+        if band_name:
+            filename = f"sliding_estimator_{band_name}.npy"
+        else:
+            filename = "sliding_estimator.npy"
+        path = build_subject_file(self.config.results_path, subject_id, filename)
         if self.config.DBG: print(f"\nLoading sliding estimator from: {path}")
         if path.exists():
             return np.load(path, allow_pickle=True).item()
@@ -473,3 +509,29 @@ class AnalysisHandler:
         np.save(file=output_file, arr=mean_time_gen_scores)
 
         return mean_time_gen_scores
+    
+    def split_epochs_wrapper(self, epochs, train_ratio=0.8):
+        if isinstance(epochs, list):
+            result_per_band = []
+            for i, ep in enumerate(epochs):
+                p = self.split_epochs(ep, train_ratio)
+                result_per_band.append(p)
+            # result_per_band is now a list of (train_epochs, test_epochs) * bands
+            # making it a list of (train_epochs*band, test_epochs*band)
+            refactored_result = list(zip(*result_per_band))
+            return refactored_result
+        else:
+            return self.split_epochs(epochs, train_ratio)
+
+    def split_epochs(self, epochs, train_ratio=0.8):
+        indices = np.arange(len(epochs))
+        y = epochs.events[:, -1]
+        
+        train_idx, test_idx = train_test_split(
+            indices, 
+            train_size=train_ratio, 
+            stratify=y,
+            random_state=42
+        )
+        if self.config.DBG: print(f"Train indices: {len(train_idx)}, Test indices: {len(test_idx)}")
+        return (epochs[train_idx], epochs[test_idx])

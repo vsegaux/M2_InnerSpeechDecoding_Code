@@ -33,7 +33,7 @@ def build_subject_session_file(base_dir: Path | str, subject_id: int, session_id
 
 
 def build_subject_file(base_dir: Path | str, subject_id: int, suffix: str, create_dir: bool = False) -> Path:
-    folder = Path(base_dir)
+    folder = Path(base_dir) / "aux"
     if create_dir:
         ensure_dir(str(folder))
     return folder / f"S{int(subject_id):02d}_{suffix}"

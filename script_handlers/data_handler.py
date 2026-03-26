@@ -567,7 +567,6 @@ class EEGDataLoader:
         ]
 
         return {
-            "test_condition": self.config.test_condition,
             "avg_n_trials": self.config.avg_n_trials,
             "method": self.config.tfr_method,
             "fmin": float(self.config.tfr_fmin),
