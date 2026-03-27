@@ -3,6 +3,7 @@ import numpy as np
 from pathlib import Path
 from script_handlers.config_handler import Configuration
 from script_handlers.path_manager import format_subject, format_session
+from numpy.lib.stride_tricks import sliding_window_view
 import math
 import pandas as pd
 import hashlib
@@ -158,8 +159,7 @@ class EEGDataLoader:
 
         if self.config.test_type == "TFR":
             combined_epochs = self.compute_tfr_from_epochs(combined_epochs, subject_id=subject_id, visualize=visualize_tfr, force_compute=force_compute)
-            for epoch in combined_epochs:
-                epoch = epoch.apply_baseline(baseline=self.config.tfr_baseline, mode=self.config.tfr_baseline_mode, verbose=self.config.DBG)
+            combined_epochs = combined_epochs.apply_baseline(baseline=self.config.tfr_baseline, mode=self.config.tfr_baseline_mode, verbose=self.config.DBG)
 
         # From here on, combined_epochs MIGHT be a list (if TFR is computed).
 
@@ -173,10 +173,7 @@ class EEGDataLoader:
         return combined_epochs
     
     def _average_samples(self, epochs):
-        if self.config.test_type == "TFR":
-            current_sfreq = epochs[0].info['sfreq']
-        else:
-            current_sfreq = epochs.info['sfreq']
+        current_sfreq = epochs.info['sfreq']
         
         factor = int(np.round(current_sfreq / self.config.ds_rate_avg))
 
@@ -184,77 +181,29 @@ class EEGDataLoader:
         if factor <= 1:
             return epochs
 
-        if self.config.test_type == "TFR":
-            binned_epochs = []
-
-            for epoch in epochs: # epochs is a mne.time_frequency.EpochsTFRArray
-                new_data, new_times = epoch.get_data(return_times=True)
-
-                # print(f"Epoch data shape: {new_data.shape}, times shape: {new_times.shape}")
-                # print(f"Epoch times: {new_times}")
-                new_data = self._bin_average(new_data, factor)
-                new_times = self._bin_average(new_times, factor)
-
-                new_events = epoch.events.copy()
-                # print(f"Epoch events: {new_events}")
-                new_events[:, 0] = new_events[:, 0] // factor
-                sort_idx = np.argsort(new_events[:, 0])
-                new_events = new_events[sort_idx]
-                new_data = new_data[sort_idx]
-
-                # making sure there are no duplicates
-                for i in range(1, len(new_events)):
-                    if new_events[i, 0] <= new_events[i-1, 0]:
-                        new_events[i, 0] = new_events[i-1, 0] + 1
-            
-                new_metadata = epoch.metadata.iloc[sort_idx] if epoch.metadata is not None else None
-                # print(f"Epoch events after binning: {new_events}")
-
-                # print(f"Epoch data shape: {new_data.shape}, times shape: {new_times.shape}")
-                # print(f"Epoch times: {new_times}")
-
-                new_info = epoch.info.copy()
-                with new_info._unlock():  # Prevents MNE strict-mode errors
-                    new_info['sfreq'] = self.config.ds_rate_avg
-
-
-                binned_epochs.append(mne.time_frequency.EpochsTFRArray(
-                    info=new_info,
-                    data=new_data,
-                    times=new_times,
-                    freqs=epoch.freqs,
-                    # comment=epoch.comment,
-                    method=epoch.method,
-                    events=new_events,
-                    event_id=epoch.event_id,
-                    metadata=new_metadata,
-                ))
-                # print(binned_epochs[-1])
-
-            return binned_epochs
-        else:
-            new_data = self._bin_average(epochs.get_data(copy=True), factor)
-            new_times = self._bin_average(epochs.times, factor)
-            # print(f"Epoch data shape:times shape: {epochs.times.shape}")
-            # print(f"Epoch data shape: {new_data.shape}, times shape: {new_times.shape}")
-            new_info = epochs.info.copy()
-            with new_info._unlock():
-                new_info['sfreq'] = self.config.ds_rate_avg
-            
-            # Scale event sample indices
-            new_events = epochs.events.copy()
-            new_events[:, 0] = new_events[:, 0] // factor
-            sort_idx = np.argsort(new_events[:, 0])
-            new_events = new_events[sort_idx]
-            new_data = new_data[sort_idx]
-
-            # making sure there are no duplicates
-            for i in range(1, len(new_events)):
-                if new_events[i, 0] <= new_events[i-1, 0]:
-                    new_events[i, 0] = new_events[i-1, 0] + 1
+        # 2*factor is arbitrary...
+        window_size = 2*factor
+        new_data = self._sliding_window_average(epochs.get_data().copy(), window_size=window_size, stride=factor)
+        new_times = self._sliding_window_average(epochs.times, window_size=window_size, stride=factor)
+        new_info = epochs.info.copy()
+        with new_info._unlock():
+            new_info['sfreq'] = self.config.ds_rate_avg
         
-            new_metadata = epochs.metadata.iloc[sort_idx] if epochs.metadata is not None else None
-            
+        # Scale event sample indices
+        new_events = epochs.events.copy()
+        offset = window_size // 2 # to center events on windows
+        new_events[:, 0] = (new_events[:, 0] - offset) // factor
+        sort_idx = np.argsort(new_events[:, 0])
+        new_events = new_events[sort_idx]
+        new_data = new_data[sort_idx]
+
+        # making sure there are no duplicates
+        for i in range(1, len(new_events)):
+            if new_events[i, 0] <= new_events[i-1, 0]:
+                new_events[i, 0] = new_events[i-1, 0] + 1
+    
+        new_metadata = epochs.metadata.iloc[sort_idx] if epochs.metadata is not None else None
+        if self.config.test_type == "TIME":
             binned_epochs = mne.EpochsArray(
                 data=new_data, 
                 info=new_info, 
@@ -264,16 +213,25 @@ class EEGDataLoader:
                 tmin=new_times[0],  # Ensures the time axis starts correctly
                 verbose=self.config.DBG
             )
-            return binned_epochs
+        else:
+            binned_epochs = mne.time_frequency.EpochsTFRArray(
+                info=new_info,
+                data=new_data,
+                times=new_times,
+                freqs=epochs.freqs,
+                comment="Averaged Frequency Bands", 
+                method=epochs.method,
+                events=new_events,
+                event_id=epochs.event_id,
+                metadata=new_metadata,
+            )
+        return binned_epochs
 
-    def _bin_average(self, data, factor):
-        n_times = data.shape[-1]
-        n_bins = n_times // factor
-        
-        data_truncated = data[..., :n_bins * factor] # handle not full bins
-        # times become (n_bins, factor) for easy averaging
-        new_shape = list(data_truncated.shape[:-1]) + [n_bins, factor]
-        return data_truncated.reshape(new_shape).mean(axis=-1)
+    def _sliding_window_average(self, data, window_size, stride):
+        # New shape: (..., n_windows, window_size)
+        windows = sliding_window_view(data, window_shape=window_size, axis=-1)
+        strided_windows = windows[..., ::stride, :]
+        return strided_windows.mean(axis=-1) # mean on window dimension
 
     def save_aligned_epochs(self, epochs: mne.Epochs, subject_id: int, type: str = "EEG"):
         subj_str = format_subject(subject_id)
@@ -355,10 +313,7 @@ class EEGDataLoader:
         return epochs
     
     def _crop(self, epochs):
-        if isinstance(epochs, mne.BaseEpochs): # mne.Epochs AND mne.EpochsArray
-            epochs = epochs.crop(tmin=self.config.t_start, tmax=self.config.t_end)
-        elif isinstance(epochs, list):
-            epochs = [epoch.crop(tmin=self.config.t_start, tmax=self.config.t_end) for epoch in epochs]
+        epochs = epochs.crop(tmin=self.config.t_start, tmax=self.config.t_end)
         return epochs
 
     def _get_condition_epochs(self, epochs: mne.Epochs) -> mne.Epochs:
@@ -411,34 +366,38 @@ class EEGDataLoader:
 
         return power
 
-    def _build_band_tfrs_from_power(self, power, method: str = None) -> list[mne.time_frequency.EpochsTFRArray]:
+    def _build_band_tfrs_from_power(self, power, method: str = None) -> mne.time_frequency.EpochsTFRArray:
         method = method or self.config.tfr_method
         full_data = power.get_data()
         freqs = np.asarray(power.freqs)
 
-        avg_band_powers = []
+        band_data_list = []
+        new_freqs = []
         for band_name, (f_min, f_max) in self.fbands.items():
             if self.config.DBG: print(f"Computing Band TFR for {band_name} band")
             freq_mask = (freqs >= f_min) & (freqs <= f_max)
             bp_data = full_data[:, :, freq_mask, :]
             band_power_avg_freq = bp_data.mean(axis=2, keepdims=True)
 
-            avg_band_powers.append(
-                mne.time_frequency.EpochsTFRArray(
-                    info=power.info,
-                    data=band_power_avg_freq,
-                    times=power.times,
-                    freqs=np.array([np.mean([f_min, f_max])]),
-                    comment=band_name,
-                    method=method,
-                    events=power.events,
-                    event_id=power.event_id,
-                    metadata=power.metadata,
-                )
-            )
+            band_data_list.append(band_power_avg_freq)
+            new_freqs.append(np.mean([f_min, f_max]))
+
+        combined_band_data = np.concatenate(band_data_list, axis=2)
+        if self.config.DBG: print(f"Combined band data shape: {combined_band_data.shape}")
+        combined_tfr = mne.time_frequency.EpochsTFRArray(
+            info=power.info,
+            data=combined_band_data,
+            times=power.times,
+            freqs=np.array(new_freqs),
+            comment="Averaged Frequency Bands", 
+            method=method,
+            events=power.events,
+            event_id=power.event_id,
+            metadata=power.metadata,
+        )
 
         del full_data
-        return avg_band_powers
+        return combined_tfr
 
     def _plot_tfr_grid(self, tfr_obj, condition_keys: list[str], title_prefix: str, picks: Optional[list] = None):
 
@@ -535,7 +494,7 @@ class EEGDataLoader:
                 n_jobs=n_jobs,
                 decim=decim,
             )
-            if self.config.DBG: print(full_tfr)
+            # if self.config.DBG: print(full_tfr)
             self.save_subject_tfr(full_tfr, subject_id)
 
         avg_band_powers = self._build_band_tfrs_from_power(full_tfr, method=method)
@@ -548,11 +507,6 @@ class EEGDataLoader:
                 picks=picks,
                 show=False,
             )
-
-        if self.config.DBG:
-            # print(epochs)
-            for tfr in avg_band_powers:
-                print(tfr)
 
         del full_tfr
         gc.collect()

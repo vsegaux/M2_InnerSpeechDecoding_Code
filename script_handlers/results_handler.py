@@ -320,125 +320,137 @@ class ResultsHandler:
         # https://mne.tools/stable/auto_tutorials/machine-learning/50_decoding.html
         multi_class = False if self.config.class_per_condition[self.config.test_condition] == 2 else True
 
-        if self.config.classifier_type.lower() in ["cnn", "mlp"]:
-            # Non-linera model used, computing patterns using Shapley Values based on
-            # https://braindecode.org/1.3/auto_examples/advanced_training/plot_temporal_generalization.html
-            if self.config.DBG: print("Computing Shapley values for sensor contribution...")
-            X = epochs.get_data() # Shape: (n_epochs, n_channels, n_freqs, n_times)
-            # Note: n_freqs = 1 since we should be passing only one frequency band at a time!
-            if self.config.test_type == "TFR":
-                n_epochs, n_channels, n_freqs, n_times = X.shape
-            else:
-                n_epochs, n_channels, n_times = X.shape
-                n_freqs = 1
-            X = X.reshape(n_epochs, n_channels * n_freqs, n_times)
+        if self.config.classifier_type.lower() in ["cnn", "mlp"]: # TODO !! Adapt to 4D, single epochs data!!
+            # # Non-linera model used, computing patterns using Shapley Values based on
+            # # https://braindecode.org/1.3/auto_examples/advanced_training/plot_temporal_generalization.html
+            # if self.config.DBG: print("Computing Shapley values for sensor contribution...")
+            # X = epochs.get_data() # Shape: (n_epochs, n_channels, n_freqs, n_times)
+            # # Note: n_freqs = 1 since we should be passing only one frequency band at a time!
+            # if self.config.test_type == "TFR":
+            #     n_epochs, n_channels, n_freqs, n_times = X.shape
+            # else:
+            #     n_epochs, n_channels, n_times = X.shape
+            #     n_freqs = 1
+            # X = X.reshape(n_epochs, n_channels * n_freqs, n_times)
 
-            if self.config.hilbert and self.config.test_type == "TIME":
-                real_part = np.real(X)
-                imag_part = np.imag(X)
-                X = np.concatenate([real_part, imag_part], axis=1)
+            # if self.config.hilbert and self.config.test_type == "TIME":
+            #     real_part = np.real(X)
+            #     imag_part = np.imag(X)
+            #     X = np.concatenate([real_part, imag_part], axis=1)
 
-            patterns = np.zeros((n_channels, n_times))
+            # patterns = np.zeros((n_channels, n_times))
 
-            estimators = fitted_time_decoder.estimators_
-            print(f"X: {X.shape}")
-            print(f"Number of estimators: {len(estimators)}")
-            # print(f"Estimator 0: {estimators[0]}")
+            # estimators = fitted_time_decoder.estimators_
+            # print(f"X: {X.shape}")
+            # print(f"Number of estimators: {len(estimators)}")
+            # # print(f"Estimator 0: {estimators[0]}")
 
-            try: 
-                SHAP_values = self._load_auxiliary_data("SHAP_values", subject)
-                y_pred_all = self._load_auxiliary_data("y_pred_all_EPOCH_TIME", subject)
-                print(f"Loaded SHAP values for Subject {subject}")
-            except FileNotFoundError:
-                SHAP_values = None
-                all_epochs_shap = []
-                y_pred_all = np.zeros((n_epochs, n_times), dtype=int)
+            # try: 
+            #     SHAP_values = self._load_auxiliary_data("SHAP_values", subject)
+            #     y_pred_all = self._load_auxiliary_data("y_pred_all_EPOCH_TIME", subject)
+            #     print(f"Loaded SHAP values for Subject {subject}")
+            # except FileNotFoundError:
+            #     SHAP_values = None
+            #     all_epochs_shap = []
+            #     y_pred_all = np.zeros((n_epochs, n_times), dtype=int)
 
-                for epo_i in tqdm.tqdm(range(n_epochs), desc="Computing SHAP values", leave=False):
-                    # trying out with epoch 0, using all other epochs as background
-                    X_background = np.delete(X, epo_i, axis=0) # does not modify in-place
-                    X_target = X[epo_i:epo_i+1]
-                    # print(f"Processing epoch {epo_i}")
-                    # print(f"X_target: {X_target.shape}")
-                    # print(f"X_background: {X_background.shape}")
-                    shap_list = []
-                    for ei, this_est in enumerate(estimators):
-                        # ei also corresponds to the time index
-                        scaler = this_est.named_steps['standardscaler']
-                        nn_step = this_est.named_steps['neuralnetclassifier']
-                        pytorch_model = nn_step.module_
+            #     for epo_i in tqdm.tqdm(range(n_epochs), desc="Computing SHAP values", leave=False):
+            #         # trying out with epoch 0, using all other epochs as background
+            #         X_background = np.delete(X, epo_i, axis=0) # does not modify in-place
+            #         X_target = X[epo_i:epo_i+1]
+            #         # print(f"Processing epoch {epo_i}")
+            #         # print(f"X_target: {X_target.shape}")
+            #         # print(f"X_background: {X_background.shape}")
+            #         shap_list = []
+            #         for ei, this_est in enumerate(estimators):
+            #             # ei also corresponds to the time index
+            #             scaler = this_est.named_steps['standardscaler']
+            #             nn_step = this_est.named_steps['neuralnetclassifier']
+            #             pytorch_model = nn_step.module_
 
-                        # print(f"Condition order mapping: {nn_step.classes_}") # [0 1 2 3]
+            #             # print(f"Condition order mapping: {nn_step.classes_}") # [0 1 2 3]
 
-                        X_bg_t = X_background[:, :, ei]
-                        X_tgt_t = X_target[:, :, ei]
+            #             X_bg_t = X_background[:, :, ei]
+            #             X_tgt_t = X_target[:, :, ei]
 
-                        # Applying the pipeline's scaler manually
-                        X_bg_scaled = scaler.transform(X_bg_t)
-                        X_tgt_scaled = scaler.transform(X_tgt_t)
+            #             # Applying the pipeline's scaler manually
+            #             X_bg_scaled = scaler.transform(X_bg_t)
+            #             X_tgt_scaled = scaler.transform(X_tgt_t)
 
-                        bg_tensor = torch.tensor(X_bg_scaled, dtype=torch.float32)
-                        tgt_tensor = torch.tensor(X_tgt_scaled, dtype=torch.float32)
+            #             bg_tensor = torch.tensor(X_bg_scaled, dtype=torch.float32)
+            #             tgt_tensor = torch.tensor(X_tgt_scaled, dtype=torch.float32)
 
-                        e = shap.DeepExplainer(pytorch_model, bg_tensor)
-                        shap_values = e.shap_values(tgt_tensor)
-                        y_pred_all[epo_i][ei] = nn_step.predict(tgt_tensor)[0]
-                        # print(f"Predicted class for epoch {epo_i}, time {ei}: {y_pred_all[epo_i][ei]}")
-                        # TODO: FOR EACH EPOCH, Predicted class is SYSTEMATICALLY the same, AT ALL TIMES...
-                        # print(f"SHAP values for estimator {ei}: {shap_values.shape}")
-                        # SHAP shape: (1, 128, 4) for 4 conditions -> (1, n_channels, n_conditions)
-                        shap_list.append(shap_values[0, :]) # (n_channels, n_conditions)
-                    shap_list = np.asarray(shap_list) # (n_times, n_channels, n_conditions)
-                    all_epochs_shap.append(shap_list)
+            #             e = shap.DeepExplainer(pytorch_model, bg_tensor)
+            #             shap_values = e.shap_values(tgt_tensor)
+            #             y_pred_all[epo_i][ei] = nn_step.predict(tgt_tensor)[0]
+            #             # print(f"Predicted class for epoch {epo_i}, time {ei}: {y_pred_all[epo_i][ei]}")
+            #             # TODO: FOR EACH EPOCH, Predicted class is SYSTEMATICALLY the same, AT ALL TIMES...
+            #             # print(f"SHAP values for estimator {ei}: {shap_values.shape}")
+            #             # SHAP shape: (1, 128, 4) for 4 conditions -> (1, n_channels, n_conditions)
+            #             shap_list.append(shap_values[0, :]) # (n_channels, n_conditions)
+            #         shap_list = np.asarray(shap_list) # (n_times, n_channels, n_conditions)
+            #         all_epochs_shap.append(shap_list)
 
-                SHAP_values = np.asarray(all_epochs_shap)
-                print(f"all_epochs_shap.shape: {SHAP_values.shape}") # (n_epochs, n_times, n_channels, n_conditions)
-                self._save_auxiliary_data(SHAP_values, "SHAP_values", subject)
-                self._save_auxiliary_data(y_pred_all, "y_pred_all_EPOCH_TIME", subject)
+            #     SHAP_values = np.asarray(all_epochs_shap)
+            #     print(f"all_epochs_shap.shape: {SHAP_values.shape}") # (n_epochs, n_times, n_channels, n_conditions)
+            #     self._save_auxiliary_data(SHAP_values, "SHAP_values", subject)
+            #     self._save_auxiliary_data(y_pred_all, "y_pred_all_EPOCH_TIME", subject)
 
-                classes = nn_step.classes_
-                print(f"Model classes: {classes}") # corresponding to up, down, right, left
+            #     classes = nn_step.classes_
+            #     print(f"Model classes: {classes}") # corresponding to up, down, right, left
             
-            classes = [0, 1, 2, 3]
-            events_ = LabelEncoder().fit_transform(epochs.events[:,-1])
-            classe_label = ["up", "down", "right", "left"]
+            # classes = [0, 1, 2, 3]
+            # events_ = LabelEncoder().fit_transform(epochs.events[:,-1])
+            # classe_label = ["up", "down", "right", "left"]
 
-            patterns = []
-            for condition_idx, condition_label in enumerate(classes):
-                epoch_indices = np.asarray(events_ == condition_label).nonzero()[0]
-                # print(f"Epochs count for condition '{condition_label}': {len(epoch_indices)}")
+            # patterns = []
+            # for condition_idx, condition_label in enumerate(classes):
+            #     epoch_indices = np.asarray(events_ == condition_label).nonzero()[0]
+            #     # print(f"Epochs count for condition '{condition_label}': {len(epoch_indices)}")
 
-                # fetch only the right epochs, with the right condition
-                condition_shap = SHAP_values[epoch_indices, :, :, condition_idx] # selecting only the ones that were well predicted...
-                # print(f"SHAP values for condition {condition_label}: {condition_shap.shape}")
-                shap_mean = condition_shap.mean(axis=0) # Shape: (n_times, n_channels)
+            #     # fetch only the right epochs, with the right condition
+            #     condition_shap = SHAP_values[epoch_indices, :, :, condition_idx] # selecting only the ones that were well predicted...
+            #     # print(f"SHAP values for condition {condition_label}: {condition_shap.shape}")
+            #     shap_mean = condition_shap.mean(axis=0) # Shape: (n_times, n_channels)
                 
-                # Transpose for MNE EvokedArray: needs (n_channels, n_times)
-                patterns.append(np.transpose(shap_mean))
+            #     # Transpose for MNE EvokedArray: needs (n_channels, n_times)
+            #     patterns.append(np.transpose(shap_mean))
                 
-                # evoked_time_gen = mne.EvokedArray(shap_list_t, epochs.info, tmin=epochs.times[0])
-                # joint_kwargs = dict(
-                #     ts_args=dict(time_unit="s", scalings=1, units=dict(eeg="SHAP", grad="SHAP")),
-                #     topomap_args=dict(time_unit="s", scalings=1),
-                # )
+            #     # evoked_time_gen = mne.EvokedArray(shap_list_t, epochs.info, tmin=epochs.times[0])
+            #     # joint_kwargs = dict(
+            #     #     ts_args=dict(time_unit="s", scalings=1, units=dict(eeg="SHAP", grad="SHAP")),
+            #     #     topomap_args=dict(time_unit="s", scalings=1),
+            #     # )
                 
-                # fig = evoked_time_gen.plot_joint(
-                #     times=np.arange(-0.5, 1.5, 0.100), title=f"SHAP patterns: Condition {classe_label[condition_label]}", **joint_kwargs
-                # )
-                # self._save_figure(fig, f"SHAP_patterns_condition_{classe_label[condition_label]}", subject=subject, dpi=200)
+            #     # fig = evoked_time_gen.plot_joint(
+            #     #     times=np.arange(-0.5, 1.5, 0.100), title=f"SHAP patterns: Condition {classe_label[condition_label]}", **joint_kwargs
+            #     # )
+            #     # self._save_figure(fig, f"SHAP_patterns_condition_{classe_label[condition_label]}", subject=subject, dpi=200)
 
-            patterns = np.asarray(patterns)
-            patterns = np.transpose(patterns, (1, 0, 2)) # (channels, conditions, times)
-            print(f"Final patterns shape: {patterns.shape}")
+            # patterns = np.asarray(patterns)
+            # patterns = np.transpose(patterns, (1, 0, 2)) # (channels, conditions, times)
+            # print(f"Final patterns shape: {patterns.shape}")
+            patterns = [] #TODO!!!
         else:
             # may have 128*2 rows because of Hilbert transform (real:imaginary)
+            # handle vectorizer correcly
             patterns = get_coef(fitted_time_decoder, "patterns_", inverse_transform=True)
-            print(f"Final patterns shape: {patterns.shape}")
+        
+        print(f"Final patterns shape: {patterns.shape}")
+        # TIME data: pattern shape (n_conditions, n_channels, n_times)
+        # TFR data: pattern shape (n_freqs, n_channels, n_conditions, n_times)
+        is_tfr = len(patterns.shape) == 4
+        if is_tfr and patterns.shape[2] == len(np.unique(epochs.events[:, -1])):
+            patterns = np.transpose(patterns, (2, 1, 0, 3))
+        
+        print(f"Transposed patterns shape: {patterns.shape}")
 
-        if patterns.shape[0] > 128:
+        n_expected_chans = epochs.info['nchan']
+        current_chans = patterns.shape[1]
+        if current_chans == 2 * n_expected_chans:
             if self.config.DBG: print("Recovering envelop from real+imaginary data")
-            real_part = patterns[:128, :]
-            imag_part = patterns[128:, :]
+            real_part = patterns[:, :n_expected_chans, ...]
+            imag_part = patterns[:, n_expected_chans:, ...]
             patterns = np.sqrt(real_part**2 + imag_part**2) # still in sensor space
 
         if multi_class:
@@ -447,41 +459,78 @@ class ResultsHandler:
             classe_label = ["up", "down", "right", "left"]
 
             for condition_idx, condition_label in enumerate(classes):
-                evoked_time_gen = mne.EvokedArray(patterns[:, condition_idx, :], epochs.info, tmin=epochs.times[0])
-                joint_kwargs = dict(ts_args=dict(time_unit="s"), topomap_args=dict(nrows=2, time_unit="s"))
+                condition_data = patterns[condition_idx] # (n_chans, n_times) OR (n_chans, n_freqs, n_times)
+                title_str = f"Sensor patterns: Condition {classe_label[condition_label]}"
 
-                # plotting the patterns
-                evoked_figure = evoked_time_gen.plot_joint(
-                    times=np.arange(epochs.times[0], epochs.times[-1], 0.200),
-                    title=self._full_title(f"Sensor patterns: Condition {classe_label[condition_label]}"),
-                    show=False,
-                    **joint_kwargs
-                )
+                if is_tfr:
+                    frequencies = np.asarray([(freqs[1] + freqs[0])/2 for key, freqs in self.config.tfr_freq_bands.items()])
+                    print(f"Frequencies: {frequencies}")
+                    print(f"Condition data shape: {condition_data.shape}")
+                    mne_obj = mne.time_frequency.AverageTFRArray(
+                        info=epochs.info, data=condition_data, times=epochs.times,
+                        freqs=frequencies, nave=1, comment=classe_label[condition_label]
+                    )
+                    evoked_figure = mne_obj.plot_joint(
+                        # Optionnal timefreqs arg. If left empty, computes a single sensor contrib plot at "peak" value
+                        timefreqs=((0.16, frequencies[0]), (0.6, frequencies[1]), (1.2, frequencies[2])),
+                        title=self._full_title(title_str), show=False
+                    )
+                else:
+                    mne_obj = mne.EvokedArray(condition_data, epochs.info, tmin=epochs.times[0])
+                    joint_kwargs = dict(ts_args=dict(time_unit="s"), topomap_args=dict(nrows=2, time_unit="s"))
+                    evoked_figure = mne_obj.plot_joint(
+                        times=np.arange(epochs.times[0], epochs.times[-1], 0.200),
+                        title=self._full_title(title_str), show=False, **joint_kwargs
+                    )
+
+                main_ax = None
+                for ax in evoked_figure.axes:
+                    if ax.get_xlabel() == 'Time (s)':
+                        main_ax = ax
+                        print("FOUND TIME AXIS")
+                        break
+                main_ax.axvspan(self.config.tfr_baseline[0], self.config.tfr_baseline[1], color='gray', alpha=0.3)
+                main_ax.axvline(x=self.config.stim_onset, color='k', linestyle='--', linewidth=1.5)
+                main_ax.axvline(x=self.config.stim_offset, color='k', linestyle='--', linewidth=1.5)
 
                 figure_stem = f"sensor_contrib_patterns_{classe_label[condition_label]}" if band_name is None else f"sensor_contrib_patterns_{band_name}_{classe_label[condition_label]}"
                 patterns_stem = f"sensor_contrib_MNE_patterns_{classe_label[condition_label]}" if band_name is None else f"sensor_contrib_MNE_patterns_{band_name}_{classe_label[condition_label]}"
                 self._save_figure(evoked_figure, figure_stem, subject=subject, dpi=200)
                 self._save_auxiliary_data(patterns, patterns_stem, subject=subject)
         
-            patterns = np.mean(patterns, axis=1)
+            patterns = np.mean(patterns, axis=0)
 
-        # Still computing for all classes averaged
-        evoked_time_gen = mne.EvokedArray(patterns, epochs.info, tmin=epochs.times[0])
-        joint_kwargs = dict(ts_args=dict(time_unit="s"), topomap_args=dict(nrows=2, time_unit="s"))
+        title_str = f"Sensor Patterns ({self._subject_label(subject)})"
 
-        # plotting the patterns
-        evoked_figure = evoked_time_gen.plot_joint(
-            times=np.arange(epochs.times[0], epochs.times[-1], 0.200),
-            title=self._full_title(f"Sensor Patterns ({self._subject_label(subject)})"),
-            show=False,
-            **joint_kwargs
-        )
+        if is_tfr:
+            mne_obj_avg = mne.time_frequency.AverageTFRArray(
+                info=epochs.info, data=patterns, times=epochs.times,
+                freqs=frequencies, nave=self.config.class_per_condition[self.config.test_condition], comment="Average"
+            )
+            evoked_figure = mne_obj_avg.plot_joint(
+                timefreqs=((0.16, frequencies[0]), (0.6, frequencies[1]), (1.2, frequencies[2])),
+                title=self._full_title(title_str), show=False)
+        else:
+            mne_obj_avg = mne.EvokedArray(patterns, epochs.info, tmin=epochs.times[0])
+            evoked_figure = mne_obj_avg.plot_joint(
+                times=np.arange(epochs.times[0], epochs.times[-1], 0.200),
+                title=self._full_title(title_str), show=False, **joint_kwargs
+            )
+        
+        main_ax = None
+        for ax in evoked_figure.axes:
+            if ax.get_xlabel() == 'Time (s)':
+                main_ax = ax
+                print("FOUND TIME AXIS")
+                break
+        main_ax.axvspan(self.config.tfr_baseline[0], self.config.tfr_baseline[1], color='gray', alpha=0.3)
+        main_ax.axvline(x=self.config.stim_onset, color='k', linestyle='--', linewidth=1.5)
+        main_ax.axvline(x=self.config.stim_offset, color='k', linestyle='--', linewidth=1.5)
 
         figure_stem = f"sensor_contrib_patterns" if band_name is None else f"sensor_contrib_patterns_{band_name}"
         patterns_stem = f"sensor_contrib_MNE_patterns" if band_name is None else f"sensor_contrib_MNE_patterns_{band_name}"
         self._save_figure(evoked_figure, figure_stem, subject=subject, dpi=200)
         self._save_auxiliary_data(patterns, patterns_stem, subject=subject)
-        input()
 
         return patterns
 
@@ -519,22 +568,39 @@ class ResultsHandler:
         plt.tight_layout()
         self._save_figure(fig, "rotation_angles", group_str="AVERAGE", dpi=200)
 
-    def average_sensor_contrib(self, patterns_list, epochs_info, epoch_start_time):
+    def average_sensor_contrib(self, patterns_list, epochs_info, epoch_times):
         # patterns_list is a list of arrays with shape (n_sensors, n_times) for each subject
         # we want to average across subjects to get a single array of shape (n_sensors, n_times)
         stacked_patterns = np.stack(patterns_list, axis=0) # shape: (n_subjects, n_sensors, n_times)
         avg_patterns = np.mean(stacked_patterns, axis=0) # shape: (n_sensors, n_times)
 
-        # and then we can plot the average patterns
-        evoked_avg = mne.EvokedArray(avg_patterns, epochs_info, tmin=epoch_start_time)
-        joint_kwargs = dict(ts_args=dict(time_unit="s"), topomap_args=dict(nrows=2, time_unit="s"))
-        avg_fig = evoked_avg.plot_joint(
-            times=np.arange(0.4, 1.00, 0.100),
-            title=self._full_title("Sensor Patterns (Group Average)"),
-            show=False,
-            **joint_kwargs
-        )
-        self._save_figure(avg_fig, "sensor_contrib_patterns", group_str="AVERAGE", dpi=200)
+        title_str = f"Sensor Patterns GROUP)"
+        is_tfr = len(avg_patterns.shape) == 3
+        if is_tfr:
+            frequencies = np.asarray([(freqs[1] + freqs[0])/2 for key, freqs in self.config.tfr_freq_bands.items()])
+            mne_obj_avg = mne.time_frequency.AverageTFRArray(
+                info=epochs_info, data=avg_patterns, times=epoch_times,
+                freqs=frequencies, nave=self.config.class_per_condition[self.config.test_condition], comment="Average"
+            )
+            evoked_figure = mne_obj_avg.plot_joint(
+                timefreqs=((0.16, frequencies[0]), (0.6, frequencies[1]), (1.2, frequencies[2])),
+                title=self._full_title(title_str), show=False)
+        else:
+            mne_obj_avg = mne.EvokedArray(avg_patterns, epochs_info, tmin=epoch_times[0])
+            joint_kwargs = dict(ts_args=dict(time_unit="s"), topomap_args=dict(nrows=2, time_unit="s"))
+            evoked_figure = mne_obj_avg.plot_joint(
+                times=np.arange(epoch_times[0], epoch_times[-1], 0.200),
+                title=self._full_title(title_str), show=False, **joint_kwargs
+            )
+        # evoked_avg = mne.EvokedArray(avg_patterns, epochs_info, tmin=epoch_start_time)
+        # joint_kwargs = dict(ts_args=dict(time_unit="s"), topomap_args=dict(nrows=2, time_unit="s"))
+        # avg_fig = evoked_avg.plot_joint(
+        #     times=np.arange(0.4, 1.00, 0.100),
+        #     title=self._full_title("Sensor Patterns (Group Average)"),
+        #     show=False,
+        #     **joint_kwargs
+        # )
+        self._save_figure(evoked_figure, "sensor_contrib_patterns", group_str="AVERAGE", dpi=200)
         self._save_auxiliary_data(avg_patterns, "sensor_contrib_MNE_patterns", group_str="AVERAGE")
 
     def stats(self, X):
@@ -794,12 +860,12 @@ class ResultsHandler:
         if self.config.DBG: print("Computing model results...")
         X = epochs.get_data()
         # Note: n_freqs = 1 since we should be passing only one frequency band at a time!
-        if self.config.test_type == "TFR":
-            n_epochs, n_channels, n_freqs, n_times = X.shape
-        else:
-            n_epochs, n_channels, n_times = X.shape
-            n_freqs = 1
-        X = X.reshape(n_epochs, n_channels * n_freqs, n_times)
+        # if self.config.test_type == "TFR":
+        #     n_epochs, n_channels, n_freqs, n_times = X.shape
+        # else:
+        #     n_epochs, n_channels, n_times = X.shape
+        #     n_freqs = 1
+        # X = X.reshape(n_epochs, n_channels * n_freqs, n_times)
     
         if self.config.hilbert and self.config.test_type == "TIME":
             real_part = np.real(X)
@@ -847,67 +913,27 @@ class ResultsHandler:
     
 
     def results_to_csv(self, results, epochs, subject_id):
-        
-
-        if isinstance(results, list):
-            y_corr = LabelEncoder().fit_transform(epochs[0].events[:,-1])
-            # If results is a list of arrays (from TFR)
-            band_dict = self.config.tfr_freq_bands
-            band_names = list(band_dict.keys())
-            res_dfs = []
-            epo_res_dfs = []
-            for i, (band, result) in enumerate(zip(band_names, results)):
-
-                scores = []
-                b_epo_res_list = []
-                for t in range(len(epochs[i].times)):
-                    y_pred = result[:, t]
-                    acc = np.count_nonzero(y_pred == y_corr) / len(y_corr)
-                    # print(f"Accuracy at time {epochs.times[t]}: {acc}")
-                    scores.append(acc)
-                    epo_res_df_single = pd.DataFrame({
-                        "prediction": y_pred,
-                        "target": y_corr,
-                        "band": band,
-                        "time": t
-                    })
-                    b_epo_res_list.append(epo_res_df_single)
-
-                df = pd.DataFrame({
-                    "time": epochs[i].times,
-                    "score": scores,
-                    "subject": subject_id,
-                    "condition": self.config.test_condition,
-                    "band": band,
-                })
-                epo_res_df_concat = pd.concat(b_epo_res_list, ignore_index=True)
-
-                res_dfs.append(df)
-                epo_res_dfs.append(epo_res_df_concat)
-            res_df = pd.concat(res_dfs, ignore_index=True)
-            epo_res_df = pd.concat(epo_res_dfs, ignore_index=True)
-        else:
-            y_corr = LabelEncoder().fit_transform(epochs.events[:,-1])
-            scores = []
-            full_epo_res = []
-            for t in range(len(epochs.times)):
-                y_pred = results[:, t]
-                acc = np.count_nonzero(y_pred == y_corr) / len(y_corr)
-                scores.append(acc)
-                epo_res_df_single = pd.DataFrame({
-                    "prediction": y_pred,
-                    "target": y_corr,
-                    "time": t
-                })
-                full_epo_res.append(epo_res_df_single)
-            res_df = pd.DataFrame({
-                "time": epochs.times,
-                "score": scores,
-                "subject": subject_id,
-                "condition": self.config.test_condition,
+        # results: (n_epochs, n_times)
+        y_corr = LabelEncoder().fit_transform(epochs.events[:,-1])
+        scores = []
+        full_epo_res = []
+        for t in range(len(epochs.times)):
+            y_pred = results[:, t]
+            acc = np.count_nonzero(y_pred == y_corr) / len(y_corr)
+            scores.append(acc)
+            epo_res_df_single = pd.DataFrame({
+                "prediction": y_pred,
+                "target": y_corr,
+                "time": t
             })
-            epo_res_df = pd.concat(full_epo_res, ignore_index=True)
-
+            full_epo_res.append(epo_res_df_single)
+        res_df = pd.DataFrame({
+            "time": epochs.times,
+            "score": scores,
+            "subject": subject_id,
+            "condition": self.config.test_condition,
+        })
+        epo_res_df = pd.concat(full_epo_res, ignore_index=True)
 
         file_name = build_subject_file(self.config.results_path, int(subject_id), f"_eval_results.csv", create_dir=True)
         res_df.to_csv(file_name, index=False)
@@ -922,9 +948,9 @@ class ResultsHandler:
 
         if self.config.test_type == "TIME":
             print(f"AUC_above: {metrics['AUC_above']:.3f} | Max Accuracy: {metrics['max_acc']:.2f}") 
-        else: # TFR
-            for band_name, (f_min, f_max) in self.config.tfr_freq_bands.items():
-                print(f"{band_name} | AUC_above: {metrics[f'{band_name}_AUC_above']:.3f} | Max Accuracy: {metrics[f'{band_name}_max_acc']:.2f}") 
+        # else: # TFR
+        #     for band_name, (f_min, f_max) in self.config.tfr_freq_bands.items():
+        #         print(f"{band_name} | AUC_above: {metrics[f'{band_name}_AUC_above']:.3f} | Max Accuracy: {metrics[f'{band_name}_max_acc']:.2f}") 
 
         # converting from dict to dataframe:
         metrics_df = pd.DataFrame([metrics])
@@ -953,28 +979,28 @@ class ResultsHandler:
 
         action_window = (self.config.stim_offset, self.config.t_end)
 
-        if "band" in group_epo_df.columns:
-            # TFR
-            unique_bands = group_epo_df["band"].unique()
-            for band in unique_bands:                
-                band_subset = group_epo_df[group_epo_df["band"] == band]
+        # if "band" in group_epo_df.columns:
+        #     # TFR
+        #     unique_bands = group_epo_df["band"].unique()
+        #     for band in unique_bands:                
+        #         band_subset = group_epo_df[group_epo_df["band"] == band]
                 
-                self.plot_group_prediction_distribution(
-                    band_subset, 
-                    time_window=action_window, 
-                    str_suffix=f"_{band}"
-                )
+        #         self.plot_group_prediction_distribution(
+        #             band_subset, 
+        #             time_window=action_window, 
+        #             str_suffix=f"_{band}"
+        #         )
                 
-                self.plot_confusion_matrix(
-                    band_subset, 
-                    subject_id="GROUP", 
-                    str_suffix=f"_{band}", 
-                    time_window=action_window
-                )
-        else:
-            # TIME
-            self.plot_group_prediction_distribution(group_epo_df, time_window=action_window)
-            self.plot_confusion_matrix(group_epo_df, subject_id="GROUP", str_suffix="", time_window=action_window)
+        #         self.plot_confusion_matrix(
+        #             band_subset, 
+        #             subject_id="GROUP", 
+        #             str_suffix=f"_{band}", 
+        #             time_window=action_window
+        #         )
+        # else:
+        # TIME
+        self.plot_group_prediction_distribution(group_epo_df, time_window=action_window)
+        self.plot_confusion_matrix(group_epo_df, subject_id="GROUP", str_suffix="", time_window=action_window)
 
         return 
     

@@ -10,6 +10,7 @@ from sklearn.svm import SVC
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 from sklearn.decomposition import PCA
 from sklearn.pipeline import make_pipeline
+from mne.decoding import Vectorizer
 from sklearn.model_selection import train_test_split
 import numpy as np
 import mne
@@ -49,7 +50,6 @@ class BasicMLP(nn.Module): # https://braindecode.org/1.3/auto_examples/advanced_
     def forward(self, x):
         return self.model(x)
 
-# TODO: Inspect potential memory leak with CNN classifier.
 class SingleTimePointCNN(nn.Module):
     def __init__(self, n_classes=2, out_chans=16, inner_features=8):
         super(SingleTimePointCNN, self).__init__()
@@ -93,8 +93,10 @@ class AnalysisHandler:
         multi_class = False if self.config.class_per_condition[self.config.test_condition] == 2 else True
 
         cast_to_float32 = FunctionTransformer(cast_to_float32_func, validate=False)
-
-        steps = [StandardScaler(), cast_to_float32]
+        # steps = []
+        # if self.config.test_type == "TFR":
+        #     steps.append(Vectorizer())
+        steps = [Vectorizer(), StandardScaler(), cast_to_float32]
 
         if self.config.pca_components is not None:
             steps.append(PCA(n_components=self.config.pca_components))
@@ -200,13 +202,13 @@ class AnalysisHandler:
         
         if is_tfr:
             if self.config.DBG: print(f"\nExtracting and reshaping TFR data for decoding")
-            X_raw = data_obj.get_data() # Shape: (n_epochs, n_channels, n_freqs, n_times)
+            X = data_obj.get_data() # Shape: (n_epochs, n_channels, n_freqs, n_times)
             
             # Extract dimensions
-            n_epochs, n_channels, n_freqs, n_times = X_raw.shape
+            # n_epochs, n_channels, n_freqs, n_times = X_raw.shape
             
             # Reshape to 3D for SlidingEstimator: (n_epochs, n_channels * n_freqs, n_times)
-            X = X_raw.reshape(n_epochs, n_channels * n_freqs, n_times)
+            # X = X_raw.reshape(n_epochs, n_channels * n_freqs, n_times)
             
         else:
             if self.config.hilbert == True:
@@ -260,7 +262,7 @@ class AnalysisHandler:
             try:
                 if self.config.DBG: print(f"\nTrying to load existing sliding estimator for Subject {subject_id}...")
                 sliding_est = self._load_sliding_estimator(subject_id, band_name)
-                if not band_name and self.config.hilbert:
+                if self.config.hilbert and self.config.test_type == "TIME":
                     if self.config.DBG: print(f"\nResults loaded, applying Hilbert transform to epochs")
                     epochs = epochs.apply_hilbert(picks=None,
                                                 n_jobs=-1,
@@ -274,9 +276,8 @@ class AnalysisHandler:
 
         if self.config.test_type == "TFR":
             if self.config.DBG: print(f"\nExtracting and reshaping TFR data for decoding")
-            X_raw = epochs.get_data() # Shape: (n_epochs, n_channels, n_freqs, n_times)
-            n_epochs, n_channels, n_freqs, n_times = X_raw.shape
-            X = X_raw.reshape(n_epochs, n_channels * n_freqs, n_times)
+            X  = epochs.get_data()
+            # X = X_raw.reshape(n_epochs, n_channels * n_freqs, n_times)
             
         else: # TIME configuration
             if self.config.hilbert == True:
@@ -424,7 +425,7 @@ class AnalysisHandler:
 
         multi_class = False if self.config.class_per_condition[self.config.test_condition] == 2 else True
 
-        if self.config.hilbert == True:
+        if self.config.hilbert == True and self.config.test_type == "TIME":
             if self.config.DBG: print(f"\nApplying Hilbert transform")
             epochs = epochs.apply_hilbert(picks=None,
                                           n_jobs=-1,
@@ -512,6 +513,7 @@ class AnalysisHandler:
     
     def split_epochs_wrapper(self, epochs, train_ratio=0.8):
         if isinstance(epochs, list):
+            print("handling list")
             result_per_band = []
             for i, ep in enumerate(epochs):
                 p = self.split_epochs(ep, train_ratio)
@@ -521,6 +523,7 @@ class AnalysisHandler:
             refactored_result = list(zip(*result_per_band))
             return refactored_result
         else:
+            print("handling epochs")
             return self.split_epochs(epochs, train_ratio)
 
     def split_epochs(self, epochs, train_ratio=0.8):

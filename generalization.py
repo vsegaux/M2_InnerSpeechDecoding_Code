@@ -3,7 +3,7 @@ from script_handlers.config_handler import Configuration
 from script_handlers.data_handler import EEGDataLoader
 from script_handlers.analysis_handler import AnalysisHandler
 from script_handlers.results_handler import ResultsHandler
-from script_handlers.validation import validate_analysis_inputs, raise_if_missing, config_snapshot
+from script_handlers.validation import validate_analysis_inputs, raise_if_missing
 import gc
 from tqdm import tqdm
 import argparse
@@ -21,15 +21,18 @@ def estimator_metrics(cfg: Configuration):
         if epochs_info is None:
             epochs_info = epochs[0].info if isinstance(epochs, list) else epochs.info
 
-        train_epochs, test_epochs = analysis_class.split_epochs_wrapper(epochs, train_ratio=0.8)
+        # print(f"epochs type: {type(epochs)}")
+
+        train_epochs, test_epochs = analysis_class.split_epochs(epochs, train_ratio=0.8)
         # train and test epochs can be either list of epoch objects, or directly epochs objects.
-        train_epochs = list(train_epochs)
-        test_epochs = list(test_epochs)
-        print(len(train_epochs))
-        print(f"Train epochs type: {type(train_epochs)}")
-        fitted_time_decod = analysis_class.fit_decoding_model_wrapper(train_epochs, subject, force_recompute=False)
+        # train_epochs = list(train_epochs)
+        # test_epochs = list(test_epochs)
+        # print(len(train_epochs))
+        # print(f"Train epochs type: {type(train_epochs)}")
+        # input()
+        fitted_time_decod = analysis_class.fit_decoding_model(train_epochs, subject, force_recompute=False)
         # fitted_time_decod can be a list of SlidingEstimator
-        results = results_class.get_model_predictions_wrapper(fitted_time_decod, test_epochs, subject, force_recompute=False)
+        results = results_class.get_model_predictions(fitted_time_decod, test_epochs, subject, force_recompute=False)
         results_df = results_class.results_to_csv(results, test_epochs, subject)
         all_results.append(results_df)
         
@@ -62,20 +65,20 @@ def sensor_contribution(cfg: Configuration):
         # results_class.save_sensor_contrib_fig(ajd_sensors_contrib_scores, epochs, subject)
 
         # MNE-Style
-        fitted_time_decod = analysis_class.fit_decoding_model_wrapper(epochs, subject, force_recompute=False)
+        fitted_time_decod = analysis_class.fit_decoding_model(epochs, subject, force_recompute=False)
         # fitted_time_decod can be a list of SlidingEstimator
-        patterns = results_class.get_sensor_contrib_wrapper(fitted_time_decod, epochs, subject, force_recompute=True)
-        rot_angles = results_class.get_rotation_angle_matrix_wrapper(patterns, epochs_times, subject)
+        patterns = results_class.get_sensor_contrib(fitted_time_decod, epochs, subject, force_recompute=True)
+        # rot_angles = results_class.get_rotation_angle_matrix(patterns, epochs_times, subject)
         all_patterns.append(patterns)
-        all_angles.append(rot_angles)
+        # all_angles.append(rot_angles)
 
         del epochs
         del fitted_time_decod
         gc.collect()
 
     # TODO: handle list of list in TFR case!
-    results_class.average_rotation_angles(all_angles, epochs_times)
-    results_class.average_sensor_contrib(all_patterns, epochs_info, epochs_times[0])
+    # results_class.average_rotation_angles(all_angles, epochs_times)
+    results_class.average_sensor_contrib(all_patterns, epochs_info, epochs_times)
     del all_patterns
     del data_loader
     del analysis_class
@@ -124,9 +127,9 @@ if __name__ == "__main__":
 
     print(cfg)
     
-    estimator_metrics(cfg)
-    # print("\nRunning sensor contribution analysis...")
-    # sensor_contribution(cfg)
+    # estimator_metrics(cfg)
+    print("\nRunning sensor contribution analysis...")
+    sensor_contribution(cfg)
     # gc.collect()
     # print("\nRunning temporal generalization analysis...")
     # generalization(cfg)
