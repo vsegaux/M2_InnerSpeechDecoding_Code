@@ -160,6 +160,7 @@ class EEGDataLoader:
         if self.config.test_type == "TFR":
             combined_epochs = self.compute_tfr_from_epochs(combined_epochs, subject_id=subject_id, visualize=visualize_tfr, force_compute=force_compute)
             combined_epochs = combined_epochs.apply_baseline(baseline=self.config.tfr_baseline, mode=self.config.tfr_baseline_mode, verbose=self.config.DBG)
+            
 
         # From here on, combined_epochs MIGHT be a list (if TFR is computed).
 
@@ -169,6 +170,15 @@ class EEGDataLoader:
         if self.config.ds_rate_avg is not None:
             if self.config.DBG: print(f"\nAveraging samples to match final sampling rate ({self.config.ds_rate_avg}) for subj-{subject_id}")
             combined_epochs = self._average_samples(combined_epochs)
+        
+        if self.config.ds_decim is not None:
+            if self.config.DBG: print(f"\nDecimating samples by factor {self.config.ds_decim} for subj-{subject_id}")
+            # decimate exists for Epochs, EpochsTFR and Epochs Array
+            combined_epochs = combined_epochs.decimate(decim=self.config.ds_decim, verbose=self.config.DBG)
+
+        if self.config.DBG:
+            print(f"Final sampling rate: {combined_epochs.info['sfreq']}")
+            print(f"Final epochs object: {combined_epochs}")
 
         return combined_epochs
     
@@ -181,7 +191,7 @@ class EEGDataLoader:
         if factor <= 1:
             return epochs
 
-        # 2*factor is arbitrary...
+        # TODO: 2*factor is arbitrary... Might be too much!
         window_size = 2*factor
         new_data = self._sliding_window_average(epochs.get_data().copy(), window_size=window_size, stride=factor)
         new_times = self._sliding_window_average(epochs.times, window_size=window_size, stride=factor)
@@ -197,6 +207,7 @@ class EEGDataLoader:
         new_events = new_events[sort_idx]
         new_data = new_data[sort_idx]
 
+        if self.config.DBG: print(f"Data shape after downsampling: {new_data.shape}")
         # making sure there are no duplicates
         for i in range(1, len(new_events)):
             if new_events[i, 0] <= new_events[i-1, 0]:
@@ -346,8 +357,22 @@ class EEGDataLoader:
 
         freqs = np.linspace(self.fmin, self.fmax, int((self.fmax - self.fmin) + 1))
         n_cycles = freqs / 2
-
+        if self.config.DBG: print(f"Wavelet length: {5/np.pi * (n_cycles * epochs.info['sfreq'] / freqs)}")
         if self.config.DBG: print(f"Computing TFR for {len(epochs)} epochs")
+
+        if self.config.tfr_induced:
+            induced_epochs_list = []
+            for class_name in self.config.classes_per_condition[self.config.test_condition]:
+                epochs_cond = epochs[class_name].copy()
+                epochs_cond = epochs_cond.subtract_evoked()
+                induced_epochs_list.append(epochs_cond)
+
+            epochs = mne.concatenate_epochs(induced_epochs_list,
+                                            verbose=self.config.DBG)
+            # events order is lost above, getting it back:
+            sort_indices = epochs.events[:, 0].argsort()
+            epochs = epochs[sort_indices]
+        
         power = epochs.compute_tfr(
             method=method,
             freqs=freqs,
@@ -399,7 +424,7 @@ class EEGDataLoader:
         del full_data
         return combined_tfr
 
-    def _plot_tfr_grid(self, tfr_obj, condition_keys: list[str], title_prefix: str, picks: Optional[list] = None):
+    def _plot_tfr_grid(self, tfr_obj, condition_keys: list[str], title_prefix: str, picks: Optional[list] = None, baseline_applied: bool = False):
 
         fig, axes = plt.subplots(len(condition_keys), 1, figsize=(12, 3.5 * len(condition_keys)), squeeze=False)
         times = tfr_obj.times
@@ -421,6 +446,10 @@ class EEGDataLoader:
             # TODO: Allow for epoch (0) or channel (1) specific display?
             # Currently averaging over both.
             mean_tfr = cond_data.mean(axis=(0, 1))
+            norm = mcolors.CenteredNorm()
+            if self.config.tfr_baseline_mode == "ratio" and baseline_applied:
+                max_log_dev = max(abs(np.log10(mean_tfr.max())), abs(np.log10(mean_tfr.min())))
+                norm = mcolors.LogNorm(vmin=10**(-max_log_dev), vmax=10**max_log_dev)
 
             if len(freqs) > 1:
                 image = ax.imshow(
@@ -429,7 +458,7 @@ class EEGDataLoader:
                     aspect="auto",
                     extent=[times[0], times[-1], freqs[0], freqs[-1]],
                     cmap="RdBu_r",
-                    norm=mcolors.CenteredNorm(vcenter=1 if self.config.tfr_baseline_mode == "ratio" else 0)
+                    norm=norm
                 )
                 fig.colorbar(image, ax=ax, pad=0.01)
                 ax.set_ylabel("Frequency (Hz)")
@@ -451,19 +480,14 @@ class EEGDataLoader:
         fig.tight_layout()
         return fig
 
-    def _visualize_tfr_debug(self, full_tfr, band_tfrs: list[mne.time_frequency.EpochsTFRArray], subject_id: int, picks: Optional[list] = None, show: bool = False):
+    def _visualize_tfr_debug(self, full_tfr, band_tfrs: list[mne.time_frequency.EpochsTFRArray], subject_id: int, picks: Optional[list] = None, show: bool = False, baseline_applied : bool = False):
 
         condition_keys = self._get_condition_keys()
 
-        fig = self._plot_tfr_grid(full_tfr, condition_keys=condition_keys, title_prefix="Full TFR", picks=picks)
+        fig = self._plot_tfr_grid(full_tfr, condition_keys=condition_keys, title_prefix="Full TFR", picks=picks, baseline_applied=baseline_applied)
         self._save_figure(fig, f"S{subject_id:02d}_TFR_full", dpi=200)
-        del fig
-        for i, (band, (fmin, fmax)) in enumerate(self.config.tfr_freq_bands.items()):
-            fig = self._plot_tfr_grid(band_tfrs[i], condition_keys=condition_keys, title_prefix=f"{band} ({fmin}-{fmax} Hz)", picks=picks)
-            self._save_figure(fig, f"S{subject_id:02d}_TFR_{band}_{fmin}_{fmax}", dpi=200)
-            del fig
-
         if show: plt.show()
+        del fig
         gc.collect()
     
     def compute_tfr_from_epochs(self,
@@ -507,6 +531,9 @@ class EEGDataLoader:
                 picks=picks,
                 show=False,
             )
+            # DBG prints where baselined TFR is saved for subj+10
+            baselined_tfr = full_tfr.apply_baseline(baseline=self.config.tfr_baseline, mode=self.config.tfr_baseline_mode, verbose=self.config.DBG)
+            self._visualize_tfr_debug(baselined_tfr, None, subject_id+10, baseline_applied=True)
 
         del full_tfr
         gc.collect()

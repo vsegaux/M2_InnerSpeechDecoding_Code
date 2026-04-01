@@ -20,6 +20,7 @@ class Configuration:
     t_end: float = 2.0
     avg_n_trials: Optional[int] = None
     ds_rate_avg: Optional[int] = None # Final downsampling rate, obtained by averaging appropriatly over times
+    ds_decim: Optional[int] = None
     
     classifier_type: str = "logistic"  # Options: "logistic", "svm", "lda"
     logistic_C: float = 1.0 # Smaller => stronger regularization
@@ -42,6 +43,7 @@ class Configuration:
         "Alpha": (8, 13),
         "Beta": (14, 31),
     })
+    tfr_induced : bool = False
 
     # CNN parameters
     cnn_out_chans: int = 16
@@ -69,8 +71,20 @@ class Configuration:
         "IUDLR": 4,
     })
 
+    classes_per_condition: dict = field(default_factory=lambda: {
+        "PUD": ["pronounced/up", "pronounced/down"],
+        "PLR": ["pronounced/left", "pronounced/right"],
+        "IUD": ["inner/up", "inner/down"],
+        "ILR": ["inner/left", "inner/right"],
+        "PUDLR": ["pronounced/up", "pronounced/down", "pronounced/right", "pronounced/left"],
+        "IUDLR": ["inner/up", "inner/down", "inner/right", "inner/left"]
+    })
+
     def _build_results_folder_name(self) -> str:
         parts = [self.test_condition, self.test_type, self.classifier_type]
+
+        if self.test_type == "TFR" and self.tfr_induced:
+            parts.append(f"INDUCED")
 
         if self.pca_components is not None:
             parts.append(f"PCA{self.pca_components}")
@@ -80,6 +94,8 @@ class Configuration:
             parts.append(f"AVG{self.avg_n_trials}")
         if self.ds_rate_avg is not None:
             parts.append(f"DS{self.ds_rate_avg}")
+        if self.ds_decim is not None:
+            parts.append(f"DECIM{self.ds_decim}")
         if self.logistic_C is not None and self.classifier_type == "logistic":
             parts.append(f"C{self.logistic_C}")
         if self.logistic_penalty is not None and self.classifier_type == "logistic":

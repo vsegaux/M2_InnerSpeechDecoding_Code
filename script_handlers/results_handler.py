@@ -724,7 +724,7 @@ class ResultsHandler:
         plt.tight_layout()
         self._save_figure(fig, "GROUP_generalization_matrix_with_p_value", dpi=200, facecolor="white", transparent=False, close_after=False)
 
-    def plot_TGM(self, subject, time_gen_avg_scores, epochs: mne.Epochs = None, group_str=None):
+    def plot_TGM(self, subject, time_gen_avg_scores, epochs: mne.Epochs = None, group_str=None, train_cond = "", test_cond = ""):
 
         stim_onset = self.config.stim_onset
         stim_offset = self.config.stim_offset
@@ -766,8 +766,8 @@ class ResultsHandler:
             )
         
 
-        ax.set_xlabel("Testing time (s)")
-        ax.set_ylabel("Training time (s)")
+        ax.set_xlabel(f"{test_cond} Testing time (s)")
+        ax.set_ylabel(f"{train_cond} Training time (s)")
 
         scope_label = group_str if group_str is not None else self._subject_label(subject)
         ax.set_title(self._full_title(f"Temporal Generalization Matrix ({scope_label})"), fontweight="bold")

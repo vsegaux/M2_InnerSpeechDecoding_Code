@@ -25,9 +25,6 @@ def cast_to_float32_func(X):
     return X.astype(np.float32)
 
 class BasicMLP(nn.Module): # https://braindecode.org/1.3/auto_examples/advanced_training/plot_temporal_generalization.html
-    """Simple 3 Layer MLP with GELU Activations between first
-    and second layer and second and third layers
-    """
 
     def __init__(self, n_chans, n_outputs):
         super().__init__()
@@ -139,15 +136,14 @@ class AnalysisHandler:
                 verbose=0, # Keeps the console clean during SlidingEstimator
                 device='cuda' if torch.cuda.is_available() else 'cpu'
             )
-            # Not wrapped in LinearModel (TODO: adapt later sensor contrib/patterns etc...)
             steps.append(cnn_model)
 
         elif self.config.classifier_type.lower() == "mlp":
 
             n_chans = 256 if self.config.hilbert else 128 # TIME configuration
             # each band is computed separately, so no multiplication needed:
-            # n_chans = len(self.config.tfr_freq_bands)*128 if self.config.test_type == "TFR" else n_chans
-            n_chans = 128 if self.config.test_type == "TFR" else n_chans
+            n_chans = len(self.config.tfr_freq_bands)*128 if self.config.test_type == "TFR" else n_chans
+            # n_chans = 128 if self.config.test_type == "TFR" else n_chans
 
             mlp_model = NeuralNetClassifier(
                 BasicMLP(
@@ -175,26 +171,36 @@ class AnalysisHandler:
             
         return make_pipeline(*steps)
 
-    def run_decoding_wrapper(self, data_obj, subject_id):
-        # Try fetching the results from file if they exist: # res_df.to_csv(f"{self.config.results_path}/subj{subject_id}_results.csv", index=False)
+    # def run_decoding_wrapper(self, data_obj, subject_id, time_decod=None):
+    #     # Try fetching the results from file if they exist: # res_df.to_csv(f"{self.config.results_path}/subj{subject_id}_results.csv", index=False)
+    #     try:
+    #         file_path = build_subject_file(self.config.results_path, subject_id, "decoding_result.csv", create_dir=True)
+    #         res_df = pd.read_csv(file_path)
+    #         print(f"Found existing results for Subject {subject_id} (file path: {file_path})")
+    #         return res_df
+    #     except FileNotFoundError:
+    #         if self.config.DBG: print(f"No existing results found for Subject {subject_id}. Computing new results...")
+
+
+    #     if isinstance(data_obj, list):
+    #         scores_per_band = []
+    #         for band_data in data_obj:
+    #             scores_per_band.append(self.run_decoding(band_data, subject_id, time_decod))
+    #         return scores_per_band
+    #     else:
+    #         return self.run_decoding(data_obj, subject_id, time_decod)
+
+    def run_decoding(self, data_obj, subject_id, time_decod = None, is_generalizing=False):
+
         try:
-            file_path = f"{self.config.results_path}/subj{subject_id}_results.csv"
-            res_df = pd.read_csv(file_path)
-            print(f"Found existing results for Subject {subject_id} (file path: {file_path})")
-            return res_df
-        except FileNotFoundError:
-            if self.config.DBG: print(f"No existing results found for Subject {subject_id}. Computing new results...")
-
-
-        if isinstance(data_obj, list):
-            scores_per_band = []
-            for band_data in data_obj:
-                scores_per_band.append(self.run_decoding(band_data))
-            return scores_per_band
-        else:
-            return self.run_decoding(data_obj)
-
-    def run_decoding(self, data_obj):
+            if is_generalizing:
+                file_path = build_subject_file(self.config.results_path, subject_id, "generalizing_decoding_result.npy", create_dir=False)
+                return np.load(file_path)
+            else:
+                file_path = build_subject_file(self.config.results_path, subject_id, "sliding_decoding_result.npy", create_dir=False)
+                return np.load(file_path)
+        except Exception as e:
+            if self.config.DBG: print(f"Failed to load existing generalizing results for Subject {subject_id}, computing new results...")
 
         multi_class = False if self.config.class_per_condition[self.config.test_condition] == 2 else True
 
@@ -230,44 +236,55 @@ class AnalysisHandler:
         
         if self.config.DBG: print(f"\nStarting time decoding with classifier: {self.config.classifier_type.upper()}")
         
-        time_decod = SlidingEstimator(
-            self.pipeline, 
-            n_jobs=1, 
-            scoring= "accuracy" if multi_class else "roc_auc", 
-            verbose=False
-        )
+        if time_decod is None:
+            time_decod = SlidingEstimator(
+                self.pipeline, 
+                n_jobs=1, 
+                scoring= "accuracy" if multi_class else "roc_auc", 
+                verbose=False
+            )
 
-        scores = cross_val_multiscore(
-            time_decod, X, y, 
-            cv=self.config.cv_folds, 
-            n_jobs=1 if self.config.classifier_type == "mlp" else -1, # # n_jobs=1 because PyTorch models cannot be pickled and pickling is called by joblib when n_jobs > 
-            verbose=False
-        )
+            scores = cross_val_multiscore(
+                time_decod, X, y, 
+                cv=self.config.cv_folds, 
+                n_jobs=1 if self.config.classifier_type == "mlp" else -1, # # n_jobs=1 because PyTorch models cannot be pickled and pickling is called by joblib when n_jobs > 
+                verbose=False
+            )
+
+            scores = scores.mean(axis=0)
+            file_path = build_subject_file(self.config.results_path, subject_id, "sliding_decoding_result.npy", create_dir=True)
+            np.save(file=file_path, arr=scores)
+            
+        else:
+            scores = time_decod.score(X, y)
+            file_path = build_subject_file(self.config.results_path, subject_id, "generalizing_decoding_result.npy", create_dir=True)
+            np.save(file=file_path, arr=scores)
         
-        return scores.mean(axis=0)
+        return scores
     
-    def fit_decoding_model_wrapper(self, epochs, subject_id, force_recompute=False):
+    def fit_decoding_model_wrapper(self, epochs, subject_id, is_generalizing=False, force_recompute=False):
         if isinstance(epochs, list):
             fitted_models = []
             for i, band_epochs in enumerate(epochs):
                 band_name = list(self.config.tfr_freq_bands.keys())[i]
-                model = self.fit_decoding_model(band_epochs, subject_id, band_name, force_recompute=force_recompute)
+                model = self.fit_decoding_model(band_epochs, subject_id, band_name, is_generalizing=is_generalizing, force_recompute=force_recompute)
                 fitted_models.append(model)
             return fitted_models
         else:
-            return self.fit_decoding_model(epochs, subject_id, force_recompute=force_recompute)
+            return self.fit_decoding_model(epochs, subject_id, is_generalizing=is_generalizing, force_recompute=force_recompute)
 
-    def fit_decoding_model(self, epochs, subject_id, band_name=None, force_recompute=False):
+    def fit_decoding_model(self, epochs, subject_id, band_name=None, is_generalizing=False, force_recompute=False):
         if not force_recompute:
             try:
                 if self.config.DBG: print(f"\nTrying to load existing sliding estimator for Subject {subject_id}...")
-                sliding_est = self._load_sliding_estimator(subject_id, band_name)
+                sliding_est = self._load_estimator(subject_id, is_generalizing=is_generalizing, band_name=band_name)
                 if self.config.hilbert and self.config.test_type == "TIME":
                     if self.config.DBG: print(f"\nResults loaded, applying Hilbert transform to epochs")
                     epochs = epochs.apply_hilbert(picks=None,
                                                 n_jobs=-1,
                                                 n_fft=None,
                                                 verbose=False)
+                print(f"Loaded existing sliding estimator for Subject {subject_id}")
                 return sliding_est
             except FileNotFoundError:
                 if self.config.DBG: print(f"No existing sliding estimator found for Subject {subject_id}. Fitting a new one...")
@@ -299,37 +316,48 @@ class AnalysisHandler:
         
         if self.config.DBG: print(f"\nStarting time decoding with classifier: {self.config.classifier_type.upper()}")
         
-        time_decod = SlidingEstimator(
-            self.pipeline, 
-            n_jobs=1, 
-            scoring= "accuracy" if multi_class else "roc_auc", 
-            verbose=self.config.DBG
-        )
-        # fit() return the slidingestimator with weights, cross_val_multiscore doesn't save them and just returns scores.
-        time_decod.fit(X, y)
-        self._save_sliding_estimator(time_decod, subject_id, band_name)
-        return time_decod
-    
-    def _save_sliding_estimator(self, time_decod, subject_id, band_name=None):
-        if band_name:
-            filename = f"sliding_estimator_{band_name}.npy"
+        if not is_generalizing:
+            time_decod = SlidingEstimator(
+                self.pipeline, 
+                n_jobs=1, 
+                scoring= "accuracy" if multi_class else "roc_auc", 
+                verbose=self.config.DBG
+            )
         else:
-            filename = "sliding_estimator.npy"
+            time_decod = GeneralizingEstimator(
+                self.pipeline, 
+                n_jobs=1, 
+                scoring= "accuracy" if multi_class else "roc_auc", 
+                verbose=self.config.DBG
+            )  
+        # fit() return the slidingestimator with weights, cross_val_multiscore doesn't save them and just returns scores.
+        time_decod = time_decod.fit(X, y)
+        self._save_estimator(time_decod, subject_id, is_generalizing, band_name)
+        return time_decod
+
+    def _save_estimator(self, time_decod, subject_id, is_generalizing, band_name=None):
+        stem = "generalizing" if is_generalizing else "sliding"
+        if band_name:
+            filename = f"{stem}_estimator_{band_name}.npy"
+        else:
+            filename = f"{stem}_estimator.npy"
         output_file = build_subject_file(self.config.results_path, subject_id, filename, create_dir=True)
         np.save(file=output_file, arr=time_decod)
     
-    def _load_sliding_estimator(self, subject_id, band_name=None):
+    def _load_estimator(self, subject_id, is_generalizing, band_name=None):
+        stem = "generalizing" if is_generalizing else "sliding"
         if band_name:
-            filename = f"sliding_estimator_{band_name}.npy"
+            filename = f"{stem}_estimator_{band_name}.npy"
         else:
-            filename = "sliding_estimator.npy"
+            filename = f"{stem}_estimator.npy"
         path = build_subject_file(self.config.results_path, subject_id, filename)
         if self.config.DBG: print(f"\nLoading sliding estimator from: {path}")
         if path.exists():
             return np.load(path, allow_pickle=True).item()
 
-        legacy_path = f"{self.config.results_path}/S{subject_id}_sliding_estimator.npy"
-        return np.load(legacy_path, allow_pickle=True).item()
+        # Should not arrive here
+        raise FileNotFoundError(f"Failed to load sliding estimator for Subject {subject_id}")
+        
 
     def format_results(self, scores, times, subject_id):
         if isinstance(scores, pd.DataFrame):
@@ -359,13 +387,9 @@ class AnalysisHandler:
                 "condition": self.config.test_condition
             })
 
-        res_df.to_csv(f"{self.config.results_path}/subj{subject_id}_results.csv", index=False)
+        file_path = build_subject_file(self.config.results_path, subject_id, "decoding_result.csv", create_dir=True)
+        res_df.to_csv(file_path, index=False)
 
-        return res_df
-    
-    def read_results(self, subject_id):
-        if self.config.DBG: print(f"\nReading results from: {self.config.results_path}/subj{subject_id}_results.csv")
-        res_df = pd.read_csv(f"{self.config.results_path}/subj{subject_id}_results.csv")
         return res_df
     
     def get_adjacent_sensors_scores(self, epochs, subject):
