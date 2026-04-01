@@ -105,6 +105,9 @@ class AnalysisHandler:
                             C=self.config.logistic_C,
                             class_weight=self.config.logistic_class_weight,
                             solver='liblinear' if self.config.logistic_penalty == "l1" else 'lbfgs',))))
+                # lbfgs yields wrong results for contribution patterns
+                # TODO: update searchlight with Xie's method to fetch contrib patterns (CF mail)
+                # potentiellement réduire à 16(?) régions plutot que 128 capteurs si trop lent.
             else:
                 steps.append(LinearModel(LogisticRegression(
                             l1_ratio= 1.0 if self.config.logistic_penalty == "l1" else 0.0,
