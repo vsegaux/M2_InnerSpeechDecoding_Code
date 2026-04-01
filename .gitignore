@@ -5,3 +5,4 @@ __pycache__/
 # results/
 ds003626/
 .vscode/
+*.npy
