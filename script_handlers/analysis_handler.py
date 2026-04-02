@@ -175,25 +175,6 @@ class AnalysisHandler:
             
         return make_pipeline(*steps)
 
-    # def run_decoding_wrapper(self, data_obj, subject_id, time_decod=None):
-    #     # Try fetching the results from file if they exist: # res_df.to_csv(f"{self.config.results_path}/subj{subject_id}_results.csv", index=False)
-    #     try:
-    #         file_path = build_subject_file(self.config.results_path, subject_id, "decoding_result.csv", create_dir=True)
-    #         res_df = pd.read_csv(file_path)
-    #         print(f"Found existing results for Subject {subject_id} (file path: {file_path})")
-    #         return res_df
-    #     except FileNotFoundError:
-    #         if self.config.DBG: print(f"No existing results found for Subject {subject_id}. Computing new results...")
-
-
-    #     if isinstance(data_obj, list):
-    #         scores_per_band = []
-    #         for band_data in data_obj:
-    #             scores_per_band.append(self.run_decoding(band_data, subject_id, time_decod))
-    #         return scores_per_band
-    #     else:
-    #         return self.run_decoding(data_obj, subject_id, time_decod)
-
     def run_decoding(self, data_obj, subject_id, time_decod = None, is_generalizing=False, use_cache = True):
 
         try:
@@ -484,7 +465,6 @@ class AnalysisHandler:
                 ch_idx = ch_names.index(ch_name)
                 sensors_scores[:, ch_idx] = zone_scores
 
-        # Save with a new filename so you don't overwrite older single-channel maps
         output_file = build_subject_file(self.config.results_path, subject, "SL_zones_contribution.npy", create_dir=True)
         np.save(file=output_file, arr=sensors_scores)
 
