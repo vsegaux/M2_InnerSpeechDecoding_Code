@@ -1,7 +1,7 @@
 {
     "subjects": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
     "sessions": [1, 2, 3],
-    "test_condition": "IUDLR",
+    "test_condition": "PUDLR",
     "test_type": "TIME",
     "ds_decim": 2,
     "t_start": -0.5,
@@ -13,6 +13,6 @@
     "hilbert": true,
     "data_path": "./ds003626",
     "data_type": "LC1_HC40_Notch_True_DS4_ICATrue_BaselineTrue_NO_EMG_ICA",
-    "results_path": "./results/XIE_TFR",
+    "results_path": "./results/FINAL_TIME_GENERALIZATION",
     "DBG": false
 }

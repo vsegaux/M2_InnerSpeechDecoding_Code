@@ -805,9 +805,9 @@ class ResultsHandler:
         vmin, vcenter, vmax = chance_threshold, (np.max(scores)+ chance_threshold)/2.0, np.max(scores)+0.01
         norm = Normalize(vmin=vmin, vmax=vmax, clip=True)
         fig = evoked_scores.plot_topomap(
-            times=np.arange(0.5, 2.0, 0.100),
+            times=np.arange(0.0, 2.0, 0.100),
             ch_type="eeg",
-            ncols=8,
+            ncols=10,
             nrows="auto",
             scalings=dict(eeg=1),
             colorbar=True,

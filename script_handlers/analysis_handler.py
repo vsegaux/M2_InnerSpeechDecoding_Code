@@ -12,6 +12,7 @@ from sklearn.decomposition import PCA
 from sklearn.pipeline import make_pipeline
 from mne.decoding import Vectorizer
 from sklearn.model_selection import train_test_split
+# from sklearn.cluster import KMeans
 import numpy as np
 import mne
 
@@ -193,15 +194,16 @@ class AnalysisHandler:
     #     else:
     #         return self.run_decoding(data_obj, subject_id, time_decod)
 
-    def run_decoding(self, data_obj, subject_id, time_decod = None, is_generalizing=False):
+    def run_decoding(self, data_obj, subject_id, time_decod = None, is_generalizing=False, use_cache = True):
 
         try:
-            if is_generalizing:
-                file_path = build_subject_file(self.config.results_path, subject_id, "generalizing_decoding_result.npy", create_dir=False)
-                return np.load(file_path)
-            else:
-                file_path = build_subject_file(self.config.results_path, subject_id, "sliding_decoding_result.npy", create_dir=False)
-                return np.load(file_path)
+            if use_cache:
+                if is_generalizing:
+                    file_path = build_subject_file(self.config.results_path, subject_id, "generalizing_decoding_result.npy", create_dir=False)
+                    return np.load(file_path)
+                else:
+                    file_path = build_subject_file(self.config.results_path, subject_id, "sliding_decoding_result.npy", create_dir=False)
+                    return np.load(file_path)
         except Exception as e:
             if self.config.DBG: print(f"Failed to load existing generalizing results for Subject {subject_id}, computing new results...")
 
@@ -256,12 +258,14 @@ class AnalysisHandler:
 
             scores = scores.mean(axis=0)
             file_path = build_subject_file(self.config.results_path, subject_id, "sliding_decoding_result.npy", create_dir=True)
-            np.save(file=file_path, arr=scores)
+            if use_cache:
+                np.save(file=file_path, arr=scores)
             
         else:
             scores = time_decod.score(X, y)
             file_path = build_subject_file(self.config.results_path, subject_id, "generalizing_decoding_result.npy", create_dir=True)
-            np.save(file=file_path, arr=scores)
+            if use_cache:
+                np.save(file=file_path, arr=scores)
         
         return scores
     
@@ -390,18 +394,19 @@ class AnalysisHandler:
                 "condition": self.config.test_condition
             })
 
-        file_path = build_subject_file(self.config.results_path, subject_id, "decoding_result.csv", create_dir=True)
+        file_path = build_subject_file(self.config.results_path, subject_id, "sliding_decoding_result.csv", create_dir=True)
         res_df.to_csv(file_path, index=False)
 
         return res_df
     
     def get_adjacent_sensors_scores(self, epochs, subject):
 
-        try:
-            if self.config.DBG: print(f"\nTrying to load existing adjacent sensor contribution scores for Subject {subject}...")
-            return self._load_adjacent_sensors_scores(subject)
-        except FileNotFoundError:
-            if self.config.DBG: print(f"No existing adjacent sensor contribution scores found for Subject {subject}. Running adjacent sensor contribution analysis...")
+        # try:
+        #     if self.config.DBG: print(f"\nTrying to load existing adjacent sensor contribution scores for Subject {subject}...")
+        #     scores = self._load_adjacent_sensors_scores(subject)
+        #     if scores is not None: return scores
+        # except FileNotFoundError:
+        #     if self.config.DBG: print(f"No existing adjacent sensor contribution scores found for Subject {subject}. Running adjacent sensor contribution analysis...")
 
         # TODO: cache this?
         adjacency, ch_names = mne.channels.find_ch_adjacency(info=epochs.info, ch_type="eeg")
@@ -412,34 +417,97 @@ class AnalysisHandler:
             
             ch_neighbors = np.where(adjacency[ch_idx, :].toarray().ravel())[0]
 
-            if self.config.DBG: print("Current channel:", ch_names[ch_idx])
-            if self.config.DBG: print("Neighbors:", np.array(ch_names)[ch_neighbors])
-            if self.config.DBG: print("Now decoding using adjacent sensors!\n")
+            print("Current channel:", ch_names[ch_idx])
+            print("Neighbors:", np.array(ch_names)[ch_neighbors])
+            print("Now decoding using adjacent sensors!\n")
 
-            this_channel_scores = self.run_decoding(epochs.copy().pick(np.array(ch_names)[ch_neighbors]))
+            this_channel_scores = self.run_decoding(epochs.copy().pick(np.array(ch_names)[ch_neighbors]), subject, use_cache=False)
 
             # storing the decoding scores (average across CV folds handled in 'run_decoding()' function) for the current channel
             sensors_scores[:, ch_idx] = this_channel_scores
 
-        output_file = build_subject_file(self.config.results_path, subject, "sensors_contribution.npy", create_dir=True)
+        output_file = build_subject_file(self.config.results_path, subject, "SL_sensors_contribution.npy", create_dir=True)
         np.save(file=output_file, arr=sensors_scores)
 
         return sensors_scores
 
-        # visualising the adjacency matrix -> Sanity check OK
-        # mne.viz.plot_ch_adjacency(epochs.info, adjacency, ch_names)
-        # plt.savefig(
-        #     fname="eeg_sensors_adjacency.png",
-        #     dpi=200, facecolor="white", transparent=False
-        # )
+    def get_zone_sensors_scores(self, epochs, subject, n_zones=16):
+        try:
+            if self.config.DBG: print(f"\nTrying to load existing zone sensor contribution scores for Subject {subject}...")
+            scores = self._load_zone_sensors_scores(subject)
+            if scores is not None: return scores
+        except FileNotFoundError:
+            if self.config.DBG: print(f"No existing zone sensor contribution scores found for Subject {subject}. Running zone sensor contribution analysis...")
+
+        ch_names = epochs.info.ch_names
+        n_times = len(epochs.times)
+        sensors_scores = np.zeros((n_times, len(ch_names)))
+
+        # print("Extracting sensor coordinates...")
+        # positions = np.array([epochs.info['chs'][i]['loc'][:3] for i in range(len(ch_names))])
+        # print(f"Clustering {len(ch_names)} sensors into {n_zones} spatial zones...")
+        # kmeans = KMeans(n_clusters=n_zones, random_state=42, n_init='auto')
+        # zone_labels = kmeans.fit_predict(positions)
+
+        chan_per_zone = [
+            ['B12', 'B14', 'B15', 'B16', 'B17', 'B23', 'B24', 'B25', 'B26'],
+            ['D2', 'D11', 'D12', 'D13', 'D14', 'D18', 'D19', 'D20'],
+            ['A6', 'A7', 'A8', 'D17', 'D27', 'D28', 'D29'],
+            ['C15', 'C16', 'C17', 'C18', 'C19', 'C27', 'C28', 'C29'],
+            ['A15', 'A16', 'A22', 'A23', 'A24', 'A25', 'A28', 'A29'],
+            ['B20', 'B21', 'B22', 'B30', 'B31', 'B32', 'C2', 'C11'],
+            ['A4', 'A5', 'A17', 'A18', 'A19', 'A20', 'A21', 'A30'],
+            ['C3', 'C4', 'C10', 'C12', 'C13', 'C14'],
+            ['A9', 'A10', 'A11', 'A12', 'A13', 'A14', 'D31', 'D32'],
+            ['C30', 'C31', 'C32', 'D5', 'D6', 'D7', 'D8', 'D9', 'D10'],
+            ['C20', 'C21', 'C22', 'C23', 'C24', 'C25', 'C26', 'D3', 'D4'],
+            ['A1', 'A2', 'A3', 'B1', 'B2', 'C1', 'D1', 'D15', 'D16'],
+            ['A26', 'A27', 'B6', 'B7', 'B8', 'B9', 'B10', 'B11'],
+            ['D21', 'D22', 'D23', 'D24', 'D25', 'D26', 'D30'],
+            ['B27', 'B28', 'B29', 'C5', 'C6', 'C7', 'C8', 'C9'],
+            ['A31', 'A32', 'B3', 'B4', 'B5', 'B13', 'B18', 'B19']
+        ]
+
+        for ch_names_in_zone in chan_per_zone:
+            # ch_indices_in_zone = np.where(zone_labels == zone_idx)[0]
+            # ch_names_in_zone = [ch_names[i] for i in ch_indices_in_zone]
+
+            # print(f"{ch_names_in_zone}")
+
+            zone_scores = self.run_decoding(
+                epochs.copy().pick(ch_names_in_zone), 
+                subject,
+                use_cache=False
+            )
+            # All channels in the zone share the same score
+            for ch_name in ch_names_in_zone:
+                ch_idx = ch_names.index(ch_name)
+                sensors_scores[:, ch_idx] = zone_scores
+
+        # Save with a new filename so you don't overwrite older single-channel maps
+        output_file = build_subject_file(self.config.results_path, subject, "SL_zones_contribution.npy", create_dir=True)
+        np.save(file=output_file, arr=sensors_scores)
+
+        return sensors_scores
+
+    # visualising the adjacency matrix -> Sanity check OK
+    # mne.viz.plot_ch_adjacency(epochs.info, adjacency, ch_names)
+    # plt.savefig(
+    #     fname="eeg_sensors_adjacency.png",
+    #     dpi=200, facecolor="white", transparent=False
+    # )
     
     def _load_adjacent_sensors_scores(self, subject):
-        path = build_subject_file(self.config.results_path, subject, "sensors_contribution.npy")
+        path = build_subject_file(self.config.results_path, subject, "SL_sensors_contribution.npy")
         if path.exists():
             return np.load(path)
-
-        legacy_path = f"{self.config.results_path}/S{subject}_sensors_contribution.npy"
-        return np.load(legacy_path)
+        return None
+    
+    def _load_zone_sensors_scores(self, subject):
+        path = build_subject_file(self.config.results_path, subject, "SL_zones_contribution.npy")
+        if path.exists():
+            return np.load(path)
+        return None
     
     def run_temporal_generalization(self, epochs, subject, force_recompute=False):
 
