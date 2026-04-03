@@ -123,11 +123,13 @@ if __name__ == "__main__":
         timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         file_path = f"{res_folder}/DECODING_{timestamp}.csv"
         summary_df.to_csv(file_path, index=False)
+        gc.collect()
     if args.sensor_contrib:
         if args.SL:
             print(f"Running searchlight analysis...")
             sensor_contribution_searchlight(cfg)
+            gc.collect()
         else:
             print(f"Running MNE-style sensor contribution analysis...")
             sensor_contribution_MNE(cfg)
-    gc.collect()
+            gc.collect()

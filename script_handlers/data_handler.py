@@ -385,6 +385,8 @@ class EEGDataLoader:
             verbose=self.config.DBG,
         )
 
+        print(f"power data shape: {power.get_data().shape}")
+
         # Done at runtime to be able to change parameters:
         # if baseline is not None:
         #     power.apply_baseline(baseline=baseline, mode=baseline_mode, verbose=self.config.DBG)

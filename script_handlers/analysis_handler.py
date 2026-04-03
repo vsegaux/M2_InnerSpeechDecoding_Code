@@ -13,6 +13,7 @@ from sklearn.pipeline import make_pipeline
 from mne.decoding import Vectorizer
 from sklearn.model_selection import train_test_split
 # from sklearn.cluster import KMeans
+from scipy.spatial import distance
 import numpy as np
 import mne
 
@@ -412,7 +413,7 @@ class AnalysisHandler:
 
         return sensors_scores
 
-    def get_zone_sensors_scores(self, epochs, subject, n_zones=16):
+    def get_zone_sensors_scores(self, epochs, subject, n_closest=10):
         try:
             if self.config.DBG: print(f"\nTrying to load existing zone sensor contribution scores for Subject {subject}...")
             scores = self._load_zone_sensors_scores(subject)
@@ -424,46 +425,55 @@ class AnalysisHandler:
         n_times = len(epochs.times)
         sensors_scores = np.zeros((n_times, len(ch_names)))
 
-        # print("Extracting sensor coordinates...")
-        # positions = np.array([epochs.info['chs'][i]['loc'][:3] for i in range(len(ch_names))])
+        print("Extracting sensor coordinates...")
+        positions = np.array([epochs.info['chs'][i]['loc'][:3] for i in range(len(ch_names))])
+        dist_matrix = distance.cdist(positions, positions)
+        print(dist_matrix)
         # print(f"Clustering {len(ch_names)} sensors into {n_zones} spatial zones...")
         # kmeans = KMeans(n_clusters=n_zones, random_state=42, n_init='auto')
         # zone_labels = kmeans.fit_predict(positions)
 
-        chan_per_zone = [
-            ['B12', 'B14', 'B15', 'B16', 'B17', 'B23', 'B24', 'B25', 'B26'],
-            ['D2', 'D11', 'D12', 'D13', 'D14', 'D18', 'D19', 'D20'],
-            ['A6', 'A7', 'A8', 'D17', 'D27', 'D28', 'D29'],
-            ['C15', 'C16', 'C17', 'C18', 'C19', 'C27', 'C28', 'C29'],
-            ['A15', 'A16', 'A22', 'A23', 'A24', 'A25', 'A28', 'A29'],
-            ['B20', 'B21', 'B22', 'B30', 'B31', 'B32', 'C2', 'C11'],
-            ['A4', 'A5', 'A17', 'A18', 'A19', 'A20', 'A21', 'A30'],
-            ['C3', 'C4', 'C10', 'C12', 'C13', 'C14'],
-            ['A9', 'A10', 'A11', 'A12', 'A13', 'A14', 'D31', 'D32'],
-            ['C30', 'C31', 'C32', 'D5', 'D6', 'D7', 'D8', 'D9', 'D10'],
-            ['C20', 'C21', 'C22', 'C23', 'C24', 'C25', 'C26', 'D3', 'D4'],
-            ['A1', 'A2', 'A3', 'B1', 'B2', 'C1', 'D1', 'D15', 'D16'],
-            ['A26', 'A27', 'B6', 'B7', 'B8', 'B9', 'B10', 'B11'],
-            ['D21', 'D22', 'D23', 'D24', 'D25', 'D26', 'D30'],
-            ['B27', 'B28', 'B29', 'C5', 'C6', 'C7', 'C8', 'C9'],
-            ['A31', 'A32', 'B3', 'B4', 'B5', 'B13', 'B18', 'B19']
-        ]
+        # chan_per_zone = [
+        #     ['B12', 'B14', 'B15', 'B16', 'B17', 'B23', 'B24', 'B25', 'B26'],
+        #     ['D2', 'D11', 'D12', 'D13', 'D14', 'D18', 'D19', 'D20'],
+        #     ['A6', 'A7', 'A8', 'D17', 'D27', 'D28', 'D29'],
+        #     ['C15', 'C16', 'C17', 'C18', 'C19', 'C27', 'C28', 'C29'],
+        #     ['A15', 'A16', 'A22', 'A23', 'A24', 'A25', 'A28', 'A29'],
+        #     ['B20', 'B21', 'B22', 'B30', 'B31', 'B32', 'C2', 'C11'],
+        #     ['A4', 'A5', 'A17', 'A18', 'A19', 'A20', 'A21', 'A30'],
+        #     ['C3', 'C4', 'C10', 'C12', 'C13', 'C14'],
+        #     ['A9', 'A10', 'A11', 'A12', 'A13', 'A14', 'D31', 'D32'],
+        #     ['C30', 'C31', 'C32', 'D5', 'D6', 'D7', 'D8', 'D9', 'D10'],
+        #     ['C20', 'C21', 'C22', 'C23', 'C24', 'C25', 'C26', 'D3', 'D4'],
+        #     ['A1', 'A2', 'A3', 'B1', 'B2', 'C1', 'D1', 'D15', 'D16'],
+        #     ['A26', 'A27', 'B6', 'B7', 'B8', 'B9', 'B10', 'B11'],
+        #     ['D21', 'D22', 'D23', 'D24', 'D25', 'D26', 'D30'],
+        #     ['B27', 'B28', 'B29', 'C5', 'C6', 'C7', 'C8', 'C9'],
+        #     ['A31', 'A32', 'B3', 'B4', 'B5', 'B13', 'B18', 'B19']
+        # ]
 
-        for ch_names_in_zone in chan_per_zone:
+        # for ch_names_in_zone in chan_per_zone:
+        for ch_idx, ch in enumerate(ch_names):
             # ch_indices_in_zone = np.where(zone_labels == zone_idx)[0]
             # ch_names_in_zone = [ch_names[i] for i in ch_indices_in_zone]
+            closest_indices = np.argsort(dist_matrix[ch_idx, :])[:n_closest]
+            closest_ch_names = np.array(ch_names)[closest_indices]
 
             # print(f"{ch_names_in_zone}")
+            print(f"{ch}: Closest channels:")
+            print(f"{closest_ch_names}")
 
             zone_scores = self.run_decoding(
-                epochs.copy().pick(ch_names_in_zone), 
+                # epochs.copy().pick(ch_names_in_zone), 
+                epochs.copy().pick(closest_ch_names.tolist()), 
                 subject,
                 use_cache=False
             )
+            sensors_scores[:, ch_idx] = zone_scores
             # All channels in the zone share the same score
-            for ch_name in ch_names_in_zone:
-                ch_idx = ch_names.index(ch_name)
-                sensors_scores[:, ch_idx] = zone_scores
+            # for ch_name in ch_names_in_zone:
+            #     ch_idx = ch_names.index(ch_name)
+            #     sensors_scores[:, ch_idx] = zone_scores
 
         output_file = build_subject_file(self.config.results_path, subject, "SL_zones_contribution.npy", create_dir=True)
         np.save(file=output_file, arr=sensors_scores)
