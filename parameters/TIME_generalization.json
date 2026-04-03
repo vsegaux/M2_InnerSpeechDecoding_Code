@@ -12,7 +12,7 @@
     "logistic_class_weight": "balanced",
     "hilbert": true,
     "data_path": "./ds003626",
-    "data_type": "LC1_HC40_Notch_True_DS4_ICATrue_BaselineTrue_NO_EMG_ICA",
-    "results_path": "./results/FINAL_TIME_GENERALIZATION",
+    "data_type": "LC1HC40NOTCHDS4ICANEMG",
+    "results_path": "./results/gros_DBG",
     "DBG": false
 }

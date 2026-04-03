@@ -6,7 +6,7 @@
     "low_cut": 1,
     "high_cut": 40,
     "notch_bool": true,
-    "baseline_bool": true,
+    "baseline_bool": false,
     "ica_dir": "./ds003626/derivatives/ICA_CLEAN",
     "DBG": true
 }
