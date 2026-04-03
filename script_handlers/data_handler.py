@@ -160,6 +160,9 @@ class EEGDataLoader:
         if self.config.test_type == "TFR":
             combined_epochs = self.compute_tfr_from_epochs(combined_epochs, subject_id=subject_id, visualize=visualize_tfr, force_compute=force_compute)
             combined_epochs = combined_epochs.apply_baseline(baseline=self.config.tfr_baseline, mode=self.config.tfr_baseline_mode, verbose=self.config.DBG)
+            print(f"power data shape: {combined_epochs.get_data().shape}")
+        else:
+            combined_epochs = combined_epochs.apply_baseline(baseline=(-0.2, 0), verbose=self.config.DBG)
             
 
         # From here on, combined_epochs MIGHT be a list (if TFR is computed).
@@ -384,8 +387,6 @@ class EEGDataLoader:
             n_jobs=n_jobs,
             verbose=self.config.DBG,
         )
-
-        print(f"power data shape: {power.get_data().shape}")
 
         # Done at runtime to be able to change parameters:
         # if baseline is not None:
