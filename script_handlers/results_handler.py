@@ -331,19 +331,26 @@ class ResultsHandler:
         
         print(f"Final patterns shape: {patterns.shape}")
         # TIME data: pattern shape (n_conditions, n_channels, n_times)
+        # TIME data with 2 conditions: (n_channels, n_times)
         # TFR data: pattern shape (n_freqs, n_channels, n_conditions, n_times)
+        # TFR data with 2 conditions: pattern shape (n_channels, n_freqs, n_times)
         is_tfr = len(patterns.shape) == 4
         if is_tfr and patterns.shape[2] == len(np.unique(epochs.events[:, -1])):
             patterns = np.transpose(patterns, (2, 1, 0, 3))
+
+        if (len(patterns.shape) == 3) and patterns.shape[0] != len(np.unique(epochs.events[:, -1])):
+            # Transpose for TFR data with 2 conditions (n_freqs != uniques events)
+            # expecting (n_channels, n_freqs, n_times), should already be fine
+            is_tfr = True
         
         print(f"Transposed patterns shape: {patterns.shape}")
 
         n_expected_chans = epochs.info['nchan']
-        current_chans = patterns.shape[1]
+        current_chans = patterns.shape[1] if len(patterns.shape) > 2 else patterns.shape[0]
         if current_chans == 2 * n_expected_chans:
-            if self.config.DBG: print("Recovering envelop from real+imaginary data")
-            real_part = patterns[:, :n_expected_chans, ...]
-            imag_part = patterns[:, n_expected_chans:, ...]
+            print("Recovering envelop from real+imaginary data")
+            real_part = patterns[:, :n_expected_chans, ...] if len(patterns.shape) > 2 else patterns[:n_expected_chans, ...]
+            imag_part = patterns[:, n_expected_chans:, ...] if len(patterns.shape) > 2 else patterns[n_expected_chans:, ...]
             patterns = np.sqrt(real_part**2 + imag_part**2) # still in sensor space
 
         if multi_class:
@@ -392,10 +399,13 @@ class ResultsHandler:
                 self._save_auxiliary_data(patterns, patterns_stem, subject=subject)
         
             patterns = np.mean(patterns, axis=0)
+        else:
+            joint_kwargs = dict(ts_args=dict(time_unit="s"), topomap_args=dict(nrows=2, time_unit="s"))
 
         title_str = f"Sensor Patterns ({self._subject_label(subject)})"
 
         if is_tfr:
+            frequencies = np.asarray([(freqs[1] + freqs[0])/2 for key, freqs in self.config.tfr_freq_bands.items()])
             mne_obj_avg = mne.time_frequency.AverageTFRArray(
                 info=epochs.info, data=patterns, times=epochs.times,
                 freqs=frequencies, nave=self.config.class_per_condition[self.config.test_condition], comment="Average"

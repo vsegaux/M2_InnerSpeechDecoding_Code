@@ -14,6 +14,7 @@ from mne.decoding import Vectorizer
 from sklearn.model_selection import train_test_split
 # from sklearn.cluster import KMeans
 from scipy.spatial import distance
+from tqdm import tqdm
 import numpy as np
 import mne
 
@@ -425,10 +426,10 @@ class AnalysisHandler:
         n_times = len(epochs.times)
         sensors_scores = np.zeros((n_times, len(ch_names)))
 
-        print("Extracting sensor coordinates...")
+        if self.config.DBG: print("Extracting sensor coordinates...")
         positions = np.array([epochs.info['chs'][i]['loc'][:3] for i in range(len(ch_names))])
         dist_matrix = distance.cdist(positions, positions)
-        print(dist_matrix)
+        if self.config.DBG: print(dist_matrix)
         # print(f"Clustering {len(ch_names)} sensors into {n_zones} spatial zones...")
         # kmeans = KMeans(n_clusters=n_zones, random_state=42, n_init='auto')
         # zone_labels = kmeans.fit_predict(positions)
@@ -453,15 +454,14 @@ class AnalysisHandler:
         # ]
 
         # for ch_names_in_zone in chan_per_zone:
-        for ch_idx, ch in enumerate(ch_names):
+        for ch_idx, ch in enumerate(tqdm(ch_names, desc=f"Processing channels", leave=False)):
             # ch_indices_in_zone = np.where(zone_labels == zone_idx)[0]
             # ch_names_in_zone = [ch_names[i] for i in ch_indices_in_zone]
             closest_indices = np.argsort(dist_matrix[ch_idx, :])[:n_closest]
             closest_ch_names = np.array(ch_names)[closest_indices]
 
             # print(f"{ch_names_in_zone}")
-            print(f"{ch}: Closest channels:")
-            print(f"{closest_ch_names}")
+            if self.config.DBG: print(f"{ch}: Closest channels:\n{closest_ch_names}")
 
             zone_scores = self.run_decoding(
                 # epochs.copy().pick(ch_names_in_zone), 
