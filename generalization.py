@@ -43,6 +43,55 @@ def estimator_metrics(cfg: Configuration):
     group_df = pd.concat(all_results, ignore_index=True)
     results_class.evaluate_results(group_df)
     
+def fit_estimators(cfg: Configuration):
+    data_loader = EEGDataLoader(cfg)
+    analysis_class = AnalysisHandler(cfg)
+
+    for subject in tqdm(cfg.subjects, desc=f"Subject loop", leave=False):
+        epochs = data_loader.load_subject_epochs(subject, type="EEG")
+        fitted_time_decod = analysis_class.fit_decoding_model(epochs, subject, force_recompute=True)
+
+        del epochs
+        del fitted_time_decod
+        gc.collect()
+import copy
+def cross_cond_generalization(cfg: Configuration):
+
+    train_config = copy.deepcopy(cfg)
+    test_config = copy.deepcopy(cfg)
+    train_config.test_condition = "PUDLR"
+    test_config.test_condition = "IUDLR"
+    
+    train_data_loader = EEGDataLoader(train_config)
+    test_data_loader = EEGDataLoader(test_config)
+    train_analysis_class = AnalysisHandler(train_config)
+    test_analysis_class = AnalysisHandler(test_config)
+    results_class = ResultsHandler(test_config)
+
+    all_generalization_scores = []
+    epoch_times = None
+    print(f"Test condition: {test_config.test_condition}")
+    print(f"Train condition: {train_config.test_condition}")
+    for subject in tqdm(cfg.subjects, desc=f"Subject loop", leave=False):
+        train_epochs = train_data_loader.load_subject_epochs(subject, type="EEG")
+        test_epochs = test_data_loader.load_subject_epochs(subject, type="EEG")
+
+        if epoch_times is None:
+            epoch_times = test_epochs.times
+
+        fitted_time_decod = train_analysis_class.fit_decoding_model(train_epochs, subject, is_generalizing=True, force_recompute=False)
+        test_scores = test_analysis_class.run_decoding(test_epochs, subject, time_decod=fitted_time_decod)
+
+        all_generalization_scores.append(test_scores)
+        results_class.plot_TGM(subject, test_scores, test_epochs, train_cond=train_config.test_condition, test_cond=test_config.test_condition)
+        
+        del train_epochs
+        del test_epochs
+        del fitted_time_decod
+        gc.collect()
+
+    results_class.average_generalization(all_generalization_scores, epoch_times)
+
 
 def sensor_contribution(cfg: Configuration):
     data_loader = EEGDataLoader(cfg)
@@ -67,7 +116,7 @@ def sensor_contribution(cfg: Configuration):
         # MNE-Style
         fitted_time_decod = analysis_class.fit_decoding_model(epochs, subject, force_recompute=False)
         # fitted_time_decod can be a list of SlidingEstimator
-        patterns = results_class.get_sensor_contrib(fitted_time_decod, epochs, subject, force_recompute=True)
+        patterns = results_class.get_sensor_contrib(fitted_time_decod, epochs, subject, force_recompute=False)
         # rot_angles = results_class.get_rotation_angle_matrix(patterns, epochs_times, subject)
         all_patterns.append(patterns)
         # all_angles.append(rot_angles)
@@ -128,9 +177,11 @@ if __name__ == "__main__":
     print(cfg)
     
     # estimator_metrics(cfg)
-    print("\nRunning sensor contribution analysis...")
-    sensor_contribution(cfg)
+    # fit_estimators(cfg)
+    # print("\nRunning sensor contribution analysis...")
+    # sensor_contribution(cfg)
     # gc.collect()
-    # print("\nRunning temporal generalization analysis...")
-    # generalization(cfg)
+    print("\nRunning temporal generalization analysis...")
+    generalization(cfg)
+    # cross_cond_generalization(cfg)
     

@@ -49,7 +49,7 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Grid Search")):
     all_subj_data = []
     
     for subject in tqdm(cfg.subjects, desc=f"Current trial ({run_idx})", leave=False):
-        epochs = data_loader.load_subject_epochs(subject)
+        epochs = data_loader.load_subject_epochs(subject, force_compute=True)
         # epochs might be a list, if TFR is computed
         subj_mean_score = analysis_class.run_decoding_wrapper(epochs, subject)
         # subje_mean_score is either np.array or list[np.array]
@@ -71,9 +71,9 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Grid Search")):
 
     if cfg.test_type == "TIME":
         tqdm.write(f"Trial {run_idx:<2} | AUC_above: {metrics['AUC_above']:.3f} | Max Accuracy: {metrics['max_acc']:.2f}") 
-    else: # TFR
-        for band_name, (f_min, f_max) in cfg.tfr_freq_bands.items():
-            tqdm.write(f"Trial {run_idx:<2} | {band_name} | AUC_above: {metrics[f'{band_name}_AUC_above']:.3f} | Max Accuracy: {metrics[f'{band_name}_max_acc']:.2f}") 
+    # else: # TFR
+    #     for band_name, (f_min, f_max) in cfg.tfr_freq_bands.items():
+    #         tqdm.write(f"Trial {run_idx:<2} | {band_name} | AUC_above: {metrics[f'{band_name}_AUC_above']:.3f} | Max Accuracy: {metrics[f'{band_name}_max_acc']:.2f}") 
 
     grid_results_summary.append(metrics)
 
