@@ -1,0 +1,85 @@
+{
+    "test_condition": "PUD",
+    "test_type": "TFR",
+    "stim_onset": 0,
+    "stim_offset": 0.5,
+    "t_start": -0.5,
+    "t_end": 2.0,
+    "avg_n_trials": null,
+    "ds_rate_avg": null,
+    "ds_decim": 2,
+    "classifier_type": "logistic",
+    "logistic_C": 1.0,
+    "logistic_penalty": "l2",
+    "logistic_class_weight": "balanced",
+    "cv_folds": 4,
+    "pca_components": null,
+    "hilbert": true,
+    "tfr_method": "morlet",
+    "tfr_fmin": 4.0,
+    "tfr_fmax": 31.0,
+    "tfr_baseline": [
+        -0.2,
+        0
+    ],
+    "tfr_baseline_mode": "logratio",
+    "tfr_decim": 1,
+    "tfr_n_jobs": 8,
+    "tfr_freq_bands": {
+        "Theta": [
+            4,
+            7
+        ],
+        "Alpha": [
+            8,
+            13
+        ],
+        "Beta": [
+            14,
+            31
+        ]
+    },
+    "tfr_induced": true,
+    "cnn_out_chans": 16,
+    "cnn_inner_features": 8,
+    "cnn_lr": 0.01,
+    "cnn_max_epochs": 20,
+    "cnn_batch_size": 32,
+    "save_fig": true,
+    "data_path": "./ds003626",
+    "results_path": "results\\A_FULL_SEARCHLIGHT\\LC1HC40NOTCHDS4ICANEMG\\PUD__TFR__logistic__INDUCED__DECIM2__C1.0__l2__balanced",
+    "res_folder_name_base": "PUD__TFR__logistic__INDUCED__DECIM2__C1.0__l2__balanced",
+    "data_type": "LC1HC40NOTCHDS4ICANEMG",
+    "eeg_layout": "biosemi128",
+    "DBG": false,
+    "classes_per_condition": {
+        "PUD": [
+            "pronounced/up",
+            "pronounced/down"
+        ],
+        "PLR": [
+            "pronounced/left",
+            "pronounced/right"
+        ],
+        "IUD": [
+            "inner/up",
+            "inner/down"
+        ],
+        "ILR": [
+            "inner/left",
+            "inner/right"
+        ],
+        "PUDLR": [
+            "pronounced/up",
+            "pronounced/down",
+            "pronounced/right",
+            "pronounced/left"
+        ],
+        "IUDLR": [
+            "inner/up",
+            "inner/down",
+            "inner/right",
+            "inner/left"
+        ]
+    }
+}
