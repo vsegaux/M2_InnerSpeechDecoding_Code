@@ -64,18 +64,34 @@ class Configuration:
 
     class_per_condition: dict = field(default_factory=lambda: {
         "PUD": 2,
+        "PUL": 2,
+        "PUR": 2,
+        "PDL": 2,
+        "PDR": 2,
         "PLR": 2,
         "IUD": 2,
         "ILR": 2,
+        "IUL": 2,
+        "IUR": 2,
+        "IDL": 2,
+        "IDR": 2,
         "PUDLR": 4,
         "IUDLR": 4,
     })
 
     classes_per_condition: dict = field(default_factory=lambda: {
         "PUD": ["pronounced/up", "pronounced/down"],
+        "PUL": ["pronounced/up", "pronounced/left"],
+        "PUR": ["pronounced/up", "pronounced/right"],
+        "PDL": ["pronounced/down", "pronounced/left"],
+        "PDR": ["pronounced/down", "pronounced/right"],
         "PLR": ["pronounced/left", "pronounced/right"],
         "IUD": ["inner/up", "inner/down"],
         "ILR": ["inner/left", "inner/right"],
+        "IUL": ["inner/up", "inner/left"],
+        "IUR": ["inner/up", "inner/right"],
+        "IDL": ["inner/down", "inner/left"],
+        "IDR": ["inner/down", "inner/right"],
         "PUDLR": ["pronounced/up", "pronounced/down", "pronounced/right", "pronounced/left"],
         "IUDLR": ["inner/up", "inner/down", "inner/right", "inner/left"]
     })

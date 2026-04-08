@@ -177,6 +177,18 @@ class AnalysisHandler:
             
         return make_pipeline(*steps)
 
+    def load_decoding_results(self, subject_id, is_generalizing=False):
+        try:
+            if is_generalizing:
+                file_path = build_subject_file(self.config.results_path, subject_id, "generalizing_decoding_result.npy", create_dir=False)
+            else:
+                file_path = build_subject_file(self.config.results_path, subject_id, "sliding_decoding_result.npy", create_dir=False)
+            return np.load(file_path)
+        except Exception as e:
+            if self.config.DBG: print(f"Failed to load existing results for Subject {subject_id}: {e}")
+            return None
+
+
     def run_decoding(self, data_obj, subject_id, time_decod = None, is_generalizing=False, use_cache = True):
 
         try:
@@ -207,7 +219,7 @@ class AnalysisHandler:
         else:
             if self.config.hilbert == True:
                 if self.config.DBG: print(f"\nApplying Hilbert transform")
-                data_obj = data_obj.apply_hilbert(picks=None,
+                data_obj = data_obj.copy().apply_hilbert(picks=None,
                                             n_jobs=-1,
                                             n_fft=None,
                                             verbose=False)
@@ -270,7 +282,7 @@ class AnalysisHandler:
                 sliding_est = self._load_estimator(subject_id, is_generalizing=is_generalizing, band_name=band_name)
                 if self.config.hilbert and self.config.test_type == "TIME":
                     if self.config.DBG: print(f"\nResults loaded, applying Hilbert transform to epochs")
-                    epochs = epochs.apply_hilbert(picks=None,
+                    epochs = epochs.copy().apply_hilbert(picks=None,
                                                 n_jobs=-1,
                                                 n_fft=None,
                                                 verbose=False)
@@ -289,7 +301,7 @@ class AnalysisHandler:
         else: # TIME configuration
             if self.config.hilbert == True:
                 if self.config.DBG: print(f"\nApplying Hilbert transform")
-                epochs = epochs.apply_hilbert(picks=None,
+                epochs = epochs.copy().apply_hilbert(picks=None,
                                             n_jobs=-1,
                                             n_fft=None,
                                             verbose=False)
@@ -512,7 +524,7 @@ class AnalysisHandler:
 
         if self.config.hilbert == True and self.config.test_type == "TIME":
             if self.config.DBG: print(f"\nApplying Hilbert transform")
-            epochs = epochs.apply_hilbert(picks=None,
+            epochs = epochs.copy().apply_hilbert(picks=None,
                                           n_jobs=-1,
                                           n_fft=None,
                                           verbose=False)
