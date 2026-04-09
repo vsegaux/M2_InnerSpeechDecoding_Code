@@ -10,41 +10,71 @@ import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 
-def plot_matrix_pairs(matrix, times, cfg, title_prefix="Pronounced"):
-    fig, ax = plt.subplots(1, figsize=(12, 6))
-    
-    ax.axhline(y=0.5, color="k", ls="--", label="Chance level (0.5)")
-    ax.axvline(x=cfg.stim_onset, color="k", ls="-") 
-    ax.axvline(x=cfg.stim_offset, color="k", ls="-") 
-    ax.axvspan(cfg.stim_onset, cfg.stim_offset, alpha=0.1, color="black")
+RES_PREFIX = "./results/A_PAIRWISE/LC1HC40NOTCHDS4ICANEMG/"
 
-    # 0=Up, 1=Down, 2=Left, 3=Right
-    pairs_indices = {
-        "Up vs Down (UD)": (0, 1),
-        "Up vs Left (UL)": (0, 2),
-        "Up vs Right (UR)": (0, 3),
-        "Down vs Left (DL)": (1, 2),
-        "Down vs Right (DR)": (1, 3),
-        "Left vs Right (LR)": (2, 3)
-    }
+def plt_decoding_pairs(pairs_dict, times, cfg, title_prefix="P"):
+    # pairs_vect contains the base pairs
+    pairs_vect = ["UD", "UL", "UR", "DL", "DR", "LR"]
 
-    for label, (row, col) in pairs_indices.items():
-        ax.plot(times, matrix[row, col, :], label=label, lw=2)
-
-    ax.set_title(f"Pairwise Decoding Accuracy Over Time ({title_prefix} Speech)", size=12, weight=700)
-    ax.set_xlabel("Time (s)", size=12)
-    ax.set_ylabel("Decoding accuracy (AUC)", size=12)
-    
-    # Place legend outside the plot area
-    plt.legend(loc="upper left", bbox_to_anchor=(1.01, 1), title="Pairs")
-    plt.tight_layout()
-
-    if cfg.save_fig:
-        fig.savefig(f"./results/A_PAIRWISE/LC1HC40NOTCHDS4ICANEMG/{cfg.test_type}_decoding_acc_matrix_{title_prefix.lower()}.png", dpi=200, bbox_inches='tight')
-    else:
-        plt.show()
+    def _plot_and_save(scores_dict, plot_title, filename_suffix):
+        fig, ax = plt.subplots(1, figsize=(12, 6))
         
-    plt.close()
+        ax.axhline(y=0.5, color="k", ls="--", label="Chance level (0.5)")
+        ax.axvline(x=cfg.stim_onset, color="k", ls="-") 
+        ax.axvline(x=cfg.stim_offset, color="k", ls="-") 
+        ax.axvspan(cfg.stim_onset, cfg.stim_offset, alpha=0.1, color="black")
+
+        all_scores = []
+        for conditionned_pair, scores in scores_dict.items():
+            ax.plot(times, scores, label=conditionned_pair, lw=1.5, alpha=0.7)
+            all_scores.append(scores)
+        
+        if all_scores:
+            all_scores_matrix = np.array(all_scores)
+            grand_average = np.mean(all_scores_matrix, axis=0)
+            ax.plot(times, grand_average, label="Average (All Pairs)", color="black", lw=3, zorder=10)
+
+        ax.set_title(plot_title, size=12, weight=700)
+        ax.set_xlabel("Time (s)", size=12)
+        ax.set_ylabel("Decoding accuracy (AUC)", size=12)
+        
+        plt.legend(loc="upper left", bbox_to_anchor=(1.01, 1), title="Pairs")
+        plt.tight_layout()
+
+        if cfg.save_fig:
+            fig.savefig(f"{RES_PREFIX}{cfg.test_type}_decoding_acc_{title_prefix.lower()}_{filename_suffix}.png", dpi=200, bbox_inches='tight')
+        else:
+            plt.show()
+            
+        plt.close()
+
+    first_pair = f"{title_prefix}{pairs_vect[0]}"
+    subjects = pairs_dict[first_pair]['subject'].unique()
+
+    for subject in subjects:
+        subj_scores = {}
+        for pair in pairs_vect:
+            conditionned_pair = f"{title_prefix}{pair}"
+            df = pairs_dict[conditionned_pair]
+            
+            df_subj = df[df['subject'] == subject]
+            
+            subj_scores[conditionned_pair] = df_subj['score'].values
+            
+        title = f"Pairwise Decoding Accuracy ({title_prefix} Speech) - Subject {subject}"
+        _plot_and_save(subj_scores, title, f"S{subject}")
+
+    # --- 3. Generate Group Average Plot ---
+    group_scores = {}
+    for pair in pairs_vect:
+        conditionned_pair = f"{title_prefix}{pair}"
+        df = pairs_dict[conditionned_pair]
+        
+        # Group by time across ALL subjects
+        group_scores[conditionned_pair] = df.groupby('time')['score'].mean().values
+
+    group_title = f"Pairwise Decoding Accuracy Over Time ({title_prefix} Speech) - Group"
+    _plot_and_save(group_scores, group_title, "GROUP")
 
 parser = argparse.ArgumentParser()
 parser.add_argument("cfg_path", type=str)
@@ -105,10 +135,10 @@ for idx, cfg in enumerate(configs):
 
 import pickle 
 
-# with open(f"./results/A_PAIRWISE/LC1HC40NOTCHDS4ICANEMG/{configs[-1].test_type}_pair_dict.pkl", 'wb') as f:
+# with open(f"{RES_PREFIX}{configs[-1].test_type}_pair_dict.pkl", 'wb') as f:
 #     pickle.dump(pair_dict, f)
         
-with open(f"./results/A_PAIRWISE/LC1HC40NOTCHDS4ICANEMG/{configs[-1].test_type}_pair_dict.pkl", 'rb') as f:
+with open(f"{RES_PREFIX}{configs[-1].test_type}_pair_dict.pkl", 'rb') as f:
     loaded_dict = pickle.load(f)
 # pair dict contains a DF for each test condition:
 # pair_dict["PUD"] -> (time, score, subject, "PUD")
@@ -160,13 +190,20 @@ def compute_rsa_matrices(pair_dict):
     return rsa_res_mat, rsa_pval_mat, times
 
 def rsa_plot(rsa_res_mat, results_class: ResultsHandler, times):
-
+    print(np.array(rsa_res_mat).shape)
     chance = 0.0
-    p_values = results_class.stats(np.array(rsa_res_mat) - chance)
 
     x_ticks_extent = times[[0, -1, 0, -1]]
 
-    avg_rsa = np.mean(rsa_res_mat, axis=0)
+    if len(np.array(rsa_res_mat).shape) == 3:
+        p_values = results_class.stats(np.array(rsa_res_mat) - chance)
+        # Averaging over subjects
+        avg_rsa = np.mean(rsa_res_mat, axis=0)
+    else:
+        p_values = None
+        avg_rsa = rsa_res_mat
+
+    print(np.array(avg_rsa).shape)
 
     acc_min, acc_max = np.min(avg_rsa), np.max(avg_rsa)
     print("Scores min and max:", acc_min, acc_max)
@@ -192,23 +229,34 @@ def rsa_plot(rsa_res_mat, results_class: ResultsHandler, times):
     cbar = plt.colorbar(im, ax=ax)
     cbar.set_label("Spearman's R")
 
-    significant_mask = p_values < .05
-    ax.contour(times, times, significant_mask)
+    if p_values is not None:
+        significant_mask = p_values < .05
+        ax.contour(times, times, significant_mask)
 
     plt.tight_layout()
     return fig
 
 # rsa_res_mat, rsa_pval_mat, times = compute_rsa_matrices(loaded_dict)
-# with open(f"./results/A_PAIRWISE/LC1HC40NOTCHDS4ICANEMG/{configs[-1].test_type}_rsa_results.pkl", 'wb') as f:
+# with open(f"{RES_PREFIX}{configs[-1].test_type}_rsa_results.pkl", 'wb') as f:
 #     pickle.dump((rsa_res_mat, rsa_pval_mat, times), f)
 
-with open(f"./results/A_PAIRWISE/LC1HC40NOTCHDS4ICANEMG/{configs[-1].test_type}_rsa_results.pkl", 'rb') as f:
+with open(f"{RES_PREFIX}{configs[-1].test_type}_rsa_results.pkl", 'rb') as f:
     rsa_res_mat, rsa_pval_mat, times = pickle.load(f)
 
-results_class = ResultsHandler(configs[-1])
-fig = rsa_plot(rsa_res_mat, results_class, times)
+# results_class = ResultsHandler(configs[-1])
 
-fig.savefig(f"./results/A_PAIRWISE/LC1HC40NOTCHDS4ICANEMG/{configs[-1].test_type}_rsa_matrix.png", dpi=200)
+# for subject_id in configs[-1].subjects:
+#     fig = rsa_plot(rsa_res_mat[subject_id - 1], results_class, times)
+#     fig.savefig(f"{RES_PREFIX}S{subject_id}_{configs[-1].test_type}_rsa_matrix.png", dpi=200)
+
+
+# fig = rsa_plot(rsa_res_mat, results_class, times)
+# fig.savefig(f"{RES_PREFIX}GROUP_{configs[-1].test_type}_rsa_matrix.png", dpi=200)
+
+
+plt_decoding_pairs(loaded_dict, times, configs[-1], "P")
+plt_decoding_pairs(loaded_dict, times, configs[-1], "I")
+
 
 
 
@@ -232,8 +280,8 @@ fig.savefig(f"./results/A_PAIRWISE/LC1HC40NOTCHDS4ICANEMG/{configs[-1].test_type
 # i_lr_score = loaded_dict["ILR"].groupby("time")["score"]
 
 
-# np.save(f"./results/A_PAIRWISE/LC1HC40NOTCHDS4ICANEMG/{configs[-1].test_type}_p_matrix.npy", p_matrix)
-# np.save(f"./results/A_PAIRWISE/LC1HC40NOTCHDS4ICANEMG/{configs[-1].test_type}_i_matrix.npy", i_matrix)
+# np.save(f"{RES_PREFIX}{configs[-1].test_type}_p_matrix.npy", p_matrix)
+# np.save(f"{RES_PREFIX}{configs[-1].test_type}_i_matrix.npy", i_matrix)
 
 # #        Up, Down, Left, Right
 # # Up     0,0  0,1   0,2  0,3
@@ -268,8 +316,8 @@ fig.savefig(f"./results/A_PAIRWISE/LC1HC40NOTCHDS4ICANEMG/{configs[-1].test_type
 # i_matrix[3, 1] = i_dr_score.values
 # i_matrix[3, 2] = i_lr_score.values
 
-# np.save(f"./results/A_PAIRWISE/LC1HC40NOTCHDS4ICANEMG/{configs[-1].test_type}_p_matrix.npy", p_matrix)
-# np.save(f"./results/A_PAIRWISE/LC1HC40NOTCHDS4ICANEMG/{configs[-1].test_type}_i_matrix.npy", i_matrix)
+# np.save(f"{RES_PREFIX}{configs[-1].test_type}_p_matrix.npy", p_matrix)
+# np.save(f"{RES_PREFIX}{configs[-1].test_type}_i_matrix.npy", i_matrix)
 # print(f"i_matrix shape: {i_matrix.shape}")
 
 # time_array = p_ud_score.index.values
