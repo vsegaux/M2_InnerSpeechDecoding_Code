@@ -2,7 +2,7 @@ from sklearn.calibration import LabelEncoder
 from script_handlers.config_handler import Configuration
 # matplotlib.use("Agg") # To prevent the .close() from crashing when not in main thread
 import matplotlib.pyplot as plt
-from matplotlib.colors import Normalize
+from matplotlib.colors import Normalize, TwoSlopeNorm
 import seaborn as sns
 from sklearn.metrics import confusion_matrix
 from pathlib import Path
@@ -377,9 +377,9 @@ class ResultsHandler:
                     )
                 else:
                     mne_obj = mne.EvokedArray(condition_data, epochs.info, tmin=epochs.times[0])
-                    joint_kwargs = dict(ts_args=dict(time_unit="s"), topomap_args=dict(nrows=2, time_unit="s"))
+                    joint_kwargs = dict(ts_args=dict(time_unit="s"), topomap_args=dict(nrows=2, time_unit="s", size=4.0))
                     evoked_figure = mne_obj.plot_joint(
-                        times=np.arange(epochs.times[0], epochs.times[-1], 0.200),
+                        times=np.arange(0, epochs.times[-1], 0.200),
                         title=self._full_title(title_str), show=False, **joint_kwargs
                     )
 
@@ -400,7 +400,7 @@ class ResultsHandler:
         
             patterns = np.mean(patterns, axis=0)
         else:
-            joint_kwargs = dict(ts_args=dict(time_unit="s"), topomap_args=dict(nrows=2, time_unit="s"))
+            joint_kwargs = dict(ts_args=dict(time_unit="s"), topomap_args=dict(nrows=2, time_unit="s", size=4.0))
 
         title_str = f"Sensor Patterns ({self._subject_label(subject)})"
 
@@ -416,7 +416,7 @@ class ResultsHandler:
         else:
             mne_obj_avg = mne.EvokedArray(patterns, epochs.info, tmin=epochs.times[0])
             evoked_figure = mne_obj_avg.plot_joint(
-                times=np.arange(epochs.times[0], epochs.times[-1], 0.200),
+                times=np.arange(0, epochs.times[-1], 0.200),
                 title=self._full_title(title_str), show=False, **joint_kwargs
             )
         
@@ -705,8 +705,10 @@ class ResultsHandler:
         # defining the colorbar with clipping below chance_threshold
         chance_threshold = 1.0 / self.config.class_per_condition[self.config.test_condition]
         print(f"Min: {np.min(scores)}, Max: {np.max(scores)}")
-        vmin, vcenter, vmax = chance_threshold, (np.max(scores)+ chance_threshold)/2.0, np.max(scores)+0.01
-        norm = Normalize(vmin=vmin, vmax=vmax, clip=True)
+        vmin, vcenter, vmax = np.min(scores), chance_threshold, np.max(scores)
+        if vmin >= vcenter: vmin = vcenter - 0.01
+        # norm = Normalize(vmin=vmin, vmax=vmax, clip=True)
+        norm = TwoSlopeNorm(vmin=vmin, vcenter=vcenter, vmax=vmax)
         fig = evoked_scores.plot_topomap(
             times=np.arange(0.0, 2.0, 0.100),
             ch_type="eeg",
@@ -716,18 +718,19 @@ class ResultsHandler:
             colorbar=True,
             show=False,
             cmap="RdBu_r",
-            vlim=(0.5, np.max(scores)),
+            # vlim=(0.5, np.max(scores)),
             units="AUC",
             cnorm=norm,
+            image_interp='nearest',
             size=2,
             res=128
         )
 
         # manually adjusting colorbar limits to remove gaps
         cbar = fig.get_axes()[-1]
-        cbar.set_ylim(chance_threshold, vmax)
-        cbar.set_yticks(np.linspace(chance_threshold, 0.75, 7))
-        cbar.set_yticklabels([f"{tick:.2f}" for tick in np.linspace(chance_threshold, 0.75, 7)])
+        cbar.set_ylim(vmin, vmax)
+        cbar.set_yticks(np.linspace(vmin, vmax, 7))
+        cbar.set_yticklabels([f"{tick:.2f}" for tick in np.linspace(vmin, vmax, 7)])
 
         fig.suptitle(
             self._full_title(f"Sensor Contribution Topomaps ({self._subject_label(subject)})"),
