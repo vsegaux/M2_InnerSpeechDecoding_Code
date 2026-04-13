@@ -13,6 +13,55 @@ import seaborn as sns
 
 RES_PREFIX = "./results/A_PAIRWISE/LC1HC40NOTCHDS4ICANEMG/"
 
+def plt_corr_over_time(corr_in_time, times):
+    fig, ax = plt.subplots(1, figsize=(12, 6))
+    
+    ax.axhline(y=0.0, color="k", ls="--", label="Chance level")
+    ax.axvline(x=cfg.stim_onset, color="k", ls="-") 
+    ax.axvline(x=cfg.stim_offset, color="k", ls="-") 
+    ax.axvspan(cfg.stim_onset, cfg.stim_offset, alpha=0.1, color="black")
+
+    df = pd.DataFrame({
+        "subject": np.repeat(np.arange(10), len(times)),
+        "time": np.tile(times, 10),
+        "score": corr_in_time.flatten()
+        })
+    
+    fig, ax = plt.subplots(figsize=(8, 4))
+    sns.lineplot(
+        data=df, 
+        x="time", 
+        y="score", 
+        ax=ax,
+        color="#d62728",
+        lw=1,
+        estimator="mean", 
+        errorbar=("ci", 95),
+        n_boot=1000,
+        label="Ov.-Cov. correlation"
+    )
+
+    ax.axvspan(0.0, 0.5, color="gray", alpha=0.15, label="Cue Interval")
+    ax.axhline(0.0, linestyle="--", color="black", label="Chance Level")
+
+    ax.set_xlabel("Time (s)", fontsize=12)
+    ax.set_ylabel("Spearman Correlation", fontsize=12)
+    ax.set_title("Ov.-Cov. correlation", fontsize=14)
+    ax.set_ylim(-1.0, 1.0)
+    ax.legend(frameon=False, loc="upper right")
+    ax.grid(True, linestyle="--", alpha=0.6)
+
+    
+    plt.legend(loc="upper left", bbox_to_anchor=(1.01, 1), title="Pairs")
+    plt.tight_layout()
+
+    if cfg.save_fig:
+        plt.savefig(f"{RES_PREFIX}I_P_Corr_Over_Time.png", dpi=200, bbox_inches='tight')
+    else:
+        plt.show()
+        
+    plt.close()
+
 def build_rdm_from_vectors(subj_scores, title_prefix):
     rdm = np.zeros((4,4, len(subj_scores[f"{title_prefix}UD"])), dtype=float)
     rdm[0, 1] = subj_scores[f"{title_prefix}UD"]
@@ -152,7 +201,6 @@ def plt_decoding_pairs(pairs_dict, times, cfg, title_prefix="P"):
         plot_rdm(subj_rdm, times, title=f"{cfg.test_type} RDM {title_prefix} S{subject}")
         _plot_and_save(subj_scores, title, f"S{subject}")
 
-    # --- 3. Generate Group Average Plot ---
     group_scores = {}
     for pair in pairs_vect:
         conditionned_pair = f"{title_prefix}{pair}"
@@ -324,6 +372,44 @@ def rsa_plot(rsa_res_mat, results_class: ResultsHandler, times):
     plt.tight_layout()
     return fig
 
+def correlate_decoding_pairs(loaded_dict, times):
+    ref_df = loaded_dict["PUD"]
+    subjects = np.sort(ref_df["subject"].unique())
+    
+    n_times = len(times)
+    n_subs = len(subjects)
+    
+    inner_pairs = ["IUD", "IUL", "IUR", "IDL", "IDR", "ILR"]
+    pron_pairs = ["PUD", "PUL", "PUR", "PDL", "PDR", "PLR"]
+    
+    vect_inner_subj = np.zeros((n_subs, len(inner_pairs), n_times))
+    vect_pron_subj = np.zeros((n_subs, len(pron_pairs), n_times))
+    
+    for i, pair in enumerate(inner_pairs):
+        for s_idx, subj in enumerate(subjects):
+            subj_data = loaded_dict[pair][loaded_dict[pair]["subject"] == subj]
+            vect_inner_subj[s_idx, i, :] = subj_data.sort_values("time")["score"].values
+        
+    for i, pair in enumerate(pron_pairs):
+        for s_idx, subj in enumerate(subjects):
+            subj_data = loaded_dict[pair][loaded_dict[pair]["subject"] == subj]
+            vect_pron_subj[s_idx, i, :] = subj_data.sort_values("time")["score"].values
+
+    corr_in_time = np.full((n_subs, n_times), np.nan)
+    pval_in_time = np.full((n_subs, n_times), np.nan)
+        
+    for s_idx in tqdm(range(n_subs), leave=False):
+        for t in tqdm(range(n_times), leave=False):
+            cur_vect_inner = vect_inner_subj[s_idx, :, t]
+            cur_vect_pron = vect_pron_subj[s_idx, :, t]
+            spear_res = spearmanr(cur_vect_inner, cur_vect_pron)
+            corr_in_time[s_idx, t] = spear_res[0]
+            pval_in_time[s_idx, t] = spear_res[1]
+        # print(corr_in_time[s_idx, :])
+        # input()
+    
+    return corr_in_time, pval_in_time, times
+
 # rsa_res_mat, rsa_pval_mat, times = compute_rsa_matrices(loaded_dict)
 # with open(f"{RES_PREFIX}{configs[-1].test_type}_rsa_results.pkl", 'wb') as f:
 #     pickle.dump((rsa_res_mat, rsa_pval_mat, times), f)
@@ -341,9 +427,13 @@ with open(f"{RES_PREFIX}{configs[-1].test_type}_rsa_results.pkl", 'rb') as f:
 # fig = rsa_plot(rsa_res_mat, results_class, times)
 # fig.savefig(f"{RES_PREFIX}GROUP_{configs[-1].test_type}_rsa_matrix.png", dpi=200)
 
-
+print("Plotting decoding pairs...")
 plt_decoding_pairs(loaded_dict, times, configs[-1], "P")
 plt_decoding_pairs(loaded_dict, times, configs[-1], "I")
+
+# corr_in_time, pval_in_time, times = correlate_decoding_pairs(loaded_dict, times)
+
+# plt_corr_over_time(corr_in_time, times)
 
 
 
