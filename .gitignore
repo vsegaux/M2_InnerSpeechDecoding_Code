@@ -7,3 +7,4 @@ ds003626/
 .vscode/
 *.npy
 results/
+shared/heterorc/
