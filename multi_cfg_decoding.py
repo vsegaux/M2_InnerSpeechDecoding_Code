@@ -47,7 +47,7 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Decoding from various configur
 
         # Generalization
         tqdm.write(f"Generalizing...")
-        generalization_scores = analysis_class.run_temporal_generalization(epochs, subject, force_recompute=True)
+        generalization_scores = analysis_class.run_temporal_generalization(epochs, subject, force_recompute=False)
         all_generalization_scores.append(generalization_scores)
         results_class.plot_TGM(subject, generalization_scores, epochs)
 

@@ -532,24 +532,27 @@ class EEGDataLoader:
             # if self.config.DBG: print(full_tfr)
             self.save_subject_tfr(full_tfr, subject_id)
 
-        avg_band_powers = self._build_band_tfrs_from_power(full_tfr, method=method)
+        if self.config.tfr_band_average:
+            avg_band_powers = self._build_band_tfrs_from_power(full_tfr, method=method)
 
-        if visualize:
-            self._visualize_tfr_debug(
-                full_tfr,
-                band_tfrs=avg_band_powers,
-                subject_id=subject_id,
-                picks=picks,
-                show=False,
-            )
-            # DBG prints where baselined TFR is saved for subj+10
-            baselined_tfr = full_tfr.apply_baseline(baseline=self.config.tfr_baseline, mode=self.config.tfr_baseline_mode, verbose=self.config.DBG)
-            self._visualize_tfr_debug(baselined_tfr, None, subject_id+10, baseline_applied=True)
+            if visualize:
+                self._visualize_tfr_debug(
+                    full_tfr,
+                    band_tfrs=avg_band_powers,
+                    subject_id=subject_id,
+                    picks=picks,
+                    show=False,
+                )
+                # DBG prints where baselined TFR is saved for subj+10
+                baselined_tfr = full_tfr.apply_baseline(baseline=self.config.tfr_baseline, mode=self.config.tfr_baseline_mode, verbose=self.config.DBG)
+                self._visualize_tfr_debug(baselined_tfr, None, subject_id+10, baseline_applied=True)
 
-        del full_tfr
-        gc.collect()
-        
-        return avg_band_powers
+            del full_tfr
+            gc.collect()
+            
+            return avg_band_powers
+        else:
+            return full_tfr
 
     def _build_tfr_cache_payload(self) -> dict:
         baseline = list(self.config.tfr_baseline) if self.config.tfr_baseline is not None else None

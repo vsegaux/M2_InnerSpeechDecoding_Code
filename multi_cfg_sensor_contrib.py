@@ -36,25 +36,27 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Search light from various conf
     for subject in tqdm(cfg.subjects, desc=f"Subject processing", leave=False):
         epochs = data_loader.load_subject_epochs(subject, force_compute=True)
 
-        # Search-light
-        ajd_sensors_contrib_scores = analysis_class.get_zone_sensors_scores(epochs, subject)
-        all_contrib_scores.append(ajd_sensors_contrib_scores)
-        results_class.save_sensor_contrib_fig(ajd_sensors_contrib_scores, epochs, subject)
 
-        # MNE
-        fitted_time_decod = analysis_class.fit_decoding_model(epochs, subject, force_recompute=False)
-        patterns = results_class.get_sensor_contrib(fitted_time_decod, epochs, subject, force_recompute=False)
-        all_patterns.append(patterns)
+        cluster_stats = analysis_class.get_cluster_stats(epochs, subject)
+        # # Search-light
+        # ajd_sensors_contrib_scores = analysis_class.get_zone_sensors_scores(epochs, subject)
+        # all_contrib_scores.append(ajd_sensors_contrib_scores)
+        # results_class.save_sensor_contrib_fig(ajd_sensors_contrib_scores, epochs, subject)
 
-        if len(all_contrib_scores) == 10:
-            # Search-light
-            avg_scores = np.asarray(all_contrib_scores).mean(axis=0)
-            results_class.save_sensor_contrib_fig(avg_scores, epochs, "GROUP")
+        # # MNE
+        # fitted_time_decod = analysis_class.fit_decoding_model(epochs, subject, force_recompute=False)
+        # patterns = results_class.get_sensor_contrib(fitted_time_decod, epochs, subject, force_recompute=False)
+        # all_patterns.append(patterns)
+
+        # if len(all_contrib_scores) == 10:
+        #     # Search-light
+        #     avg_scores = np.asarray(all_contrib_scores).mean(axis=0)
+        #     results_class.save_sensor_contrib_fig(avg_scores, epochs, "GROUP")
             
-            # MNE
-            results_class.average_sensor_contrib(all_patterns, epochs.info, epochs.times)
+        #     # MNE
+        #     results_class.average_sensor_contrib(all_patterns, epochs.info, epochs.times)
         
-        del fitted_time_decod
+        # del fitted_time_decod
         del epochs
         gc.collect()
     

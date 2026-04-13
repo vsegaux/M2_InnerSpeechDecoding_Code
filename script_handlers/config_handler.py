@@ -29,6 +29,7 @@ class Configuration:
     cv_folds: int = 4
     pca_components: Optional[float] = None # [0, 1], the amount of variance that needs to be explained is greater than the percentage specified
     hilbert: bool = True
+    hilbert_env: bool = False # Hilbert envelop
 
     # TFR parameters
     tfr_method: str = "morlet"
@@ -44,6 +45,7 @@ class Configuration:
         "Beta": (14, 31),
     })
     tfr_induced : bool = False
+    tfr_band_average : bool = True
 
     # CNN parameters
     cnn_out_chans: int = 16
@@ -101,11 +103,15 @@ class Configuration:
 
         if self.test_type == "TFR" and self.tfr_induced:
             parts.append(f"INDUCED")
+        if self.test_type == "TFR" and self.tfr_band_average:
+            parts.append(f"BA")
+
 
         if self.pca_components is not None:
             parts.append(f"PCA{self.pca_components}")
         if self.hilbert and not self.test_type == "TFR":
-            parts.append("hilbert")
+            parts.append("hilbert" if not self.hilbert_env else "hilbertEnv")
+
         if self.avg_n_trials is not None:
             parts.append(f"AVG{self.avg_n_trials}")
         if self.ds_rate_avg is not None:

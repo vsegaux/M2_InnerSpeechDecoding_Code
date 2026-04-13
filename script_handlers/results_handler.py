@@ -702,7 +702,6 @@ class ResultsHandler:
             tmin=epochs.times[0]
         )
 
-        # defining the colorbar with clipping below chance_threshold
         chance_threshold = 1.0 / self.config.class_per_condition[self.config.test_condition]
         print(f"Min: {np.min(scores)}, Max: {np.max(scores)}")
         vmin, vcenter, vmax = np.min(scores), chance_threshold, np.max(scores)
@@ -723,7 +722,8 @@ class ResultsHandler:
             cnorm=norm,
             image_interp='nearest',
             size=2,
-            res=128
+            res=128,
+            contours=0
         )
 
         # manually adjusting colorbar limits to remove gaps

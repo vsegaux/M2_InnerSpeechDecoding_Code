@@ -9,8 +9,94 @@ from script_handlers.validation import validate_analysis_inputs, raise_if_missin
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
+import seaborn as sns
 
 RES_PREFIX = "./results/A_PAIRWISE/LC1HC40NOTCHDS4ICANEMG/"
+
+def build_rdm_from_vectors(subj_scores, title_prefix):
+    rdm = np.zeros((4,4, len(subj_scores[f"{title_prefix}UD"])), dtype=float)
+    rdm[0, 1] = subj_scores[f"{title_prefix}UD"]
+    rdm[1, 0] = subj_scores[f"{title_prefix}UD"]
+    rdm[0, 3] = subj_scores[f"{title_prefix}UL"]
+    rdm[3, 0] = subj_scores[f"{title_prefix}UL"]
+    rdm[0, 2] = subj_scores[f"{title_prefix}UR"]
+    rdm[2, 0] = subj_scores[f"{title_prefix}UR"]
+    rdm[1, 3] = subj_scores[f"{title_prefix}DL"]
+    rdm[3, 1] = subj_scores[f"{title_prefix}DL"]
+    rdm[1, 2] = subj_scores[f"{title_prefix}DR"]
+    rdm[2, 1] = subj_scores[f"{title_prefix}DR"]
+    rdm[2, 3] = subj_scores[f"{title_prefix}LR"]
+    rdm[3, 2] = subj_scores[f"{title_prefix}LR"]
+    return rdm
+
+def plot_rdm(rdm, times, words=None, title=None):
+    if words is None:
+        words = ["arriba (U)", "abajo (D)", "derecha (R)", "izquierda (L)"]
+
+    # rmd.shape = (4, 4, n_times)
+    bin_size = 0.1 # 100 ms
+    min_t, max_t = times.min(), times.max()
+    bin_edges = np.arange(min_t, max_t + bin_size, bin_size)
+
+    binned_rdms = []
+    bin_labels = []
+    for i in range(len(bin_edges) - 1):
+            start_t = bin_edges[i]
+            end_t = bin_edges[i+1]
+            
+            # Mask indices falling within the current 100ms window
+            mask = (times >= start_t) & (times < end_t)
+            
+            # Catch the final data point if it perfectly hits the upper edge
+            if i == len(bin_edges) - 2:
+                mask = (times >= start_t) & (times <= max_t)
+
+            if np.any(mask):
+                # Average along the time dimension (axis=2)
+                avg_rdm = np.mean(rdm[:, :, mask], axis=2)
+                binned_rdms.append(avg_rdm)
+                # Format label as milliseconds (e.g., "0-100 ms")
+                bin_labels.append(f"[{start_t*1000:.0f}; {end_t*1000:.0f}] ms")
+    
+    n_bins = len(binned_rdms)
+    cols = 8
+    rows = int(np.ceil(n_bins / cols))
+
+    # constrained_layout handles the global colorbar spacing nicely
+    fig, axes = plt.subplots(rows, cols, figsize=(cols * 4, rows * 4), constrained_layout=True)
+    axes = np.atleast_1d(axes).flatten() # Flatten in case of 1D array to iterate easily
+
+    # Find global max across all bins for consistent color scaling
+    vmax = np.max(binned_rdms) if np.max(binned_rdms) > 0 else 1.0
+    vmin = 0.0 
+
+    for i, (avg_rdm, label) in enumerate(zip(binned_rdms, bin_labels)):
+        ax = axes[i]
+        sns.heatmap(
+            avg_rdm,
+            ax=ax,
+            xticklabels=words,
+            yticklabels=words,
+            annot=True,
+            annot_kws={"size": 8}, # Reduced text size so 4x4 numbers fit in a grid
+            cmap="viridis",
+            square=True,
+            vmin=vmin,
+            vmax=vmax,
+            cbar=False # Turn off individual colorbars
+        )
+        ax.set_title(label, pad=10)
+    # to hide unused plots
+    for j in range(i + 1, len(axes)):
+        axes[j].axis('off')
+
+    sm = plt.cm.ScalarMappable(cmap="viridis", norm=plt.Normalize(vmin=vmin, vmax=vmax))
+    sm.set_array([])
+    cbar = fig.colorbar(sm, ax=axes, orientation='vertical', fraction=0.03, pad=0.02, aspect=30)
+    cbar.set_label("Dissimilarity", size=12)
+
+    safe_title = title.lower().replace(' ', '_') if title else "rdm"
+    fig.savefig(f"{RES_PREFIX}{cfg.test_type}_{safe_title}.png", dpi=200, bbox_inches='tight')
 
 def plt_decoding_pairs(pairs_dict, times, cfg, title_prefix="P"):
     # pairs_vect contains the base pairs
@@ -61,7 +147,9 @@ def plt_decoding_pairs(pairs_dict, times, cfg, title_prefix="P"):
             
             subj_scores[conditionned_pair] = df_subj['score'].values
             
+        subj_rdm = build_rdm_from_vectors(subj_scores, title_prefix)
         title = f"Pairwise Decoding Accuracy ({title_prefix} Speech) - Subject {subject}"
+        plot_rdm(subj_rdm, times, title=f"{cfg.test_type} RDM {title_prefix} S{subject}")
         _plot_and_save(subj_scores, title, f"S{subject}")
 
     # --- 3. Generate Group Average Plot ---

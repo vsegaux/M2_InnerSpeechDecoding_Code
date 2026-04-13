@@ -18,6 +18,14 @@ from tqdm import tqdm
 import numpy as np
 import mne
 
+import scipy.stats
+from mpl_toolkits.axes_grid1 import make_axes_locatable
+
+from mne.channels import find_ch_adjacency
+from mne.datasets import sample
+from mne.stats import combine_adjacency, spatio_temporal_cluster_test
+from mne.viz import plot_compare_evokeds
+
 import torch
 import torch.nn as nn
 from skorch import NeuralNetClassifier
@@ -227,7 +235,10 @@ class AnalysisHandler:
                 real_part = np.real(X_complex)
                 imag_part = np.imag(X_complex)
 
-                X = np.concatenate([real_part, imag_part], axis=1)
+                if self.config.hilbert_env:
+                    X = np.abs(X_complex)
+                else:
+                    X = np.concatenate([real_part, imag_part], axis=1)
             else:
                 X = data_obj.get_data()
 
@@ -309,7 +320,10 @@ class AnalysisHandler:
                 real_part = np.real(X_complex)
                 imag_part = np.imag(X_complex)
 
-                X = np.concatenate([real_part, imag_part], axis=1)
+                if self.config.hilbert_env:
+                    X = np.abs(X_complex)
+                else:
+                    X = np.concatenate([real_part, imag_part], axis=1)
             else:
                 X = epochs.get_data()
 
@@ -425,6 +439,48 @@ class AnalysisHandler:
         np.save(file=output_file, arr=sensors_scores)
 
         return sensors_scores
+    
+    def get_cluster_stats(self, epochs, subject):
+        # Doc. at: https://mne.tools/stable/auto_tutorials/stats-sensor-space/75_cluster_ftest_spatiotemporal.html
+        tail = 1
+        alpha_cluster_forming = 0.001
+
+        # TODO: Handle TFR, and Hilbert...?
+        X = [epochs[event_name].get_data(copy=False) for event_name in epochs.event_id]
+        X = [np.transpose(x, (0, 2, 1)) for x in X]
+        # expected dimension: epochs, times, channels
+        print(X.shape)
+        input()
+
+        # For an F test we need the degrees of freedom for the numerator
+        # (number of conditions - 1) and the denominator (number of observations
+        # - number of conditions):
+        n_conditions = len(epochs.event_id)
+        n_observations = len(X[0])
+        dfn = n_conditions - 1
+        dfd = n_observations - n_conditions
+
+        # Note: we calculate 1 - alpha_cluster_forming to get the critical value
+        # on the right tail
+        f_thresh = scipy.stats.f.ppf(1 - alpha_cluster_forming, dfn=dfn, dfd=dfd)
+
+        adjacency, ch_names = find_ch_adjacency(epochs.info, ch_type="eeg")
+        print(type(adjacency))  # it's a sparse matrix!
+        mne.viz.plot_ch_adjacency(epochs.info, adjacency, ch_names)
+
+        # run the cluster based permutation analysis
+        print(X.shape)
+        input()
+        cluster_stats = spatio_temporal_cluster_test(
+            X,
+            n_permutations=1000,
+            threshold=f_thresh,
+            tail=tail,
+            n_jobs=None,
+            buffer_size=None,
+            adjacency=adjacency,
+        )
+        return cluster_stats
 
     def get_zone_sensors_scores(self, epochs, subject, n_closest=10):
         try:
@@ -532,7 +588,10 @@ class AnalysisHandler:
             real_part = np.real(X_complex)
             imag_part = np.imag(X_complex)
 
-            X = np.concatenate([real_part, imag_part], axis=1)
+            if self.config.hilbert_env:
+                X = np.abs(X_complex)
+            else:
+                X = np.concatenate([real_part, imag_part], axis=1)
         else:
             X = epochs.get_data()
 
@@ -577,7 +636,10 @@ class AnalysisHandler:
                 if self.config.DBG: print(f"Applying Hilbert to Subject {i}")
                 curr_epochs = epochs.copy().apply_hilbert(n_jobs=-1, verbose=False)
                 X_complex = curr_epochs.get_data()
-                X_subj = np.concatenate([np.real(X_complex), np.imag(X_complex)], axis=1)
+                if self.config.hilbert_env:
+                    X_subj = np.abs(X_complex)
+                else:
+                    X_subj = np.concatenate([np.real(X_complex), np.imag(X_complex)], axis=1)
             else:
                 X_subj = epochs.get_data()
 
