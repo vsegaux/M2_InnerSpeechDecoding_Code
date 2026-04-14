@@ -38,6 +38,8 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Search light from various conf
 
 
         cluster_stats = analysis_class.get_cluster_stats(epochs, subject)
+
+        results_class.vizualize_clusters(cluster_stats, epochs, subject)
         # # Search-light
         # ajd_sensors_contrib_scores = analysis_class.get_zone_sensors_scores(epochs, subject)
         # all_contrib_scores.append(ajd_sensors_contrib_scores)

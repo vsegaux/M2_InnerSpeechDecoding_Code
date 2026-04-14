@@ -449,8 +449,6 @@ class AnalysisHandler:
         X = [epochs[event_name].get_data(copy=False) for event_name in epochs.event_id]
         X = [np.transpose(x, (0, 2, 1)) for x in X]
         # expected dimension: epochs, times, channels
-        print(X.shape)
-        input()
 
         # For an F test we need the degrees of freedom for the numerator
         # (number of conditions - 1) and the denominator (number of observations
@@ -465,12 +463,10 @@ class AnalysisHandler:
         f_thresh = scipy.stats.f.ppf(1 - alpha_cluster_forming, dfn=dfn, dfd=dfd)
 
         adjacency, ch_names = find_ch_adjacency(epochs.info, ch_type="eeg")
-        print(type(adjacency))  # it's a sparse matrix!
-        mne.viz.plot_ch_adjacency(epochs.info, adjacency, ch_names)
+        # print(type(adjacency))  # it's a sparse matrix!
+        # mne.viz.plot_ch_adjacency(epochs.info, adjacency, ch_names)
 
         # run the cluster based permutation analysis
-        print(X.shape)
-        input()
         cluster_stats = spatio_temporal_cluster_test(
             X,
             n_permutations=1000,

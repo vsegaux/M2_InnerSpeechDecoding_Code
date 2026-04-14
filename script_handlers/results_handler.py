@@ -20,6 +20,9 @@ import torch
 from tqdm import tqdm
 import pandas as pd
 
+from mpl_toolkits.axes_grid1 import make_axes_locatable
+from mne.viz import plot_compare_evokeds
+
 class ResultsHandler:
     def __init__(self, config: Configuration):
         self.config = config
@@ -101,6 +104,104 @@ class ResultsHandler:
             self._save_figure(fig, "decoding_acc_over_time", dpi=200)
         else:
             plt.close()
+
+    def vizualize_clusters(self, cluster_stats, epochs, subject):
+        F_obs, clusters, p_values, _ = cluster_stats
+
+        print(f"Subject {subject}: Found {len(clusters)} clusters.")
+        print(f"P values: {p_values}")
+
+
+        # We subselect clusters that we consider significant at an arbitrarily
+        # picked alpha level: "p_accept".
+        # NOTE: remember the caveats with respect to "significant" clusters that
+        # we mentioned in the introduction of this tutorial!
+        p_accept = 0.12
+        good_cluster_inds = np.where(p_values < p_accept)[0]
+
+        print(f"Subject {subject}: Found {len(good_cluster_inds)} significant clusters (p_accept={p_accept}).")
+
+        # configure variables for visualization
+        colors = {"pronounced/up": "crimson", "pronounced/down": "steelblue"}
+        linestyles = None # {"pronounced/up": "-", "pronounced/down": "--"}
+
+        # organize data for plotting
+        evokeds = {cond: epochs[cond].average() for cond in epochs.event_id}
+
+        # loop over clusters
+        for i_clu, clu_idx in enumerate(good_cluster_inds):
+            # unpack cluster information, get unique indices
+            time_inds, space_inds = np.squeeze(clusters[clu_idx])
+            ch_inds = np.unique(space_inds)
+            time_inds = np.unique(time_inds)
+
+            # get topography for F stat
+            f_map = F_obs[time_inds, ...].mean(axis=0)
+
+            # get signals at the sensors contributing to the cluster
+            sig_times = epochs.times[time_inds]
+
+            # create spatial mask
+            mask = np.zeros((f_map.shape[0], 1), dtype=bool)
+            mask[ch_inds, :] = True
+
+            # initialize figure
+            fig, ax_topo = plt.subplots(1, 1, figsize=(10, 3), layout="constrained")
+
+            # plot average test statistic and mark significant sensors
+            f_evoked = mne.EvokedArray(f_map[:, np.newaxis], epochs.info, tmin=0)
+            f_evoked.plot_topomap(
+                times=0,
+                mask=mask,
+                axes=ax_topo,
+                cmap="Reds",
+                vlim=(np.min, np.max),
+                show=False,
+                colorbar=False,
+                mask_params=dict(markersize=10),
+            )
+            image = ax_topo.images[0]
+
+            # remove the title that would otherwise say "0.000 s"
+            ax_topo.set_title("")
+
+            # create additional axes (for ERF and colorbar)
+            divider = make_axes_locatable(ax_topo)
+
+            # add axes for colorbar
+            ax_colorbar = divider.append_axes("right", size="5%", pad=0.05)
+            plt.colorbar(image, cax=ax_colorbar)
+            ax_topo.set_xlabel(
+                "Averaged F-map ({:0.3f} - {:0.3f} s)".format(*sig_times[[0, -1]])
+            )
+
+            # add new axis for time courses and plot time courses
+            ax_signals = divider.append_axes("right", size="300%", pad=1.2)
+            title = f"Cluster #{i_clu + 1}, {len(ch_inds)} sensor"
+            if len(ch_inds) > 1:
+                title += "s (mean)"
+            plot_compare_evokeds(
+                evokeds,
+                title=title,
+                picks=ch_inds,
+                axes=ax_signals,
+                colors=colors,
+                linestyles=linestyles,
+                show=False,
+                split_legend=True,
+                truncate_yaxis="auto",
+            )
+
+            # plot temporal cluster extent
+            ymin, ymax = ax_signals.get_ylim()
+            ax_signals.fill_betweenx(
+                (ymin, ymax), sig_times[0], sig_times[-1], color="orange", alpha=0.3
+            )
+
+        if len(good_cluster_inds) == 0:
+            plt.savefig(f"S{subject}_cluster.png")
+            plt.close(fig)
+
 
     def _build_figure_stem(self, stem: str, subject=None, group_str=None) -> str:
         """Standardize figure filename stem with subject/group labels."""
