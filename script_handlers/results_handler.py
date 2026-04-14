@@ -199,8 +199,7 @@ class ResultsHandler:
             )
 
         if len(good_cluster_inds) == 0:
-            plt.savefig(f"S{subject}_cluster.png")
-            plt.close(fig)
+            self._save_figure(fig, f"cluster_Fmap", subject=subject)
 
 
     def _build_figure_stem(self, stem: str, subject=None, group_str=None) -> str:
