@@ -12,8 +12,6 @@ from sklearn.preprocessing import LabelEncoder
 import pandas as pd
 import seaborn as sns
 
-RES_PREFIX = f"./results/HeteroRC/LC1HC40NOTCHDS4ICANEMG/PUD__TIME__logistic__hilbert__DECIM2__C1.0__l2__balanced"
-
 parser = argparse.ArgumentParser()
 parser.add_argument("cfg_path", type=str)
 
@@ -21,6 +19,8 @@ args = parser.parse_args()
 
 print(f"Loading configuration file from file: {args.cfg_path}")
 cfg = Configuration.from_json(args.cfg_path)
+
+RES_PREFIX = cfg.results_path
 
 data_loader = EEGDataLoader(cfg)
 
@@ -90,9 +90,9 @@ for subject in cfg.subjects:
     #     verbose=True,
     # )
 
-    # np.save(f"{RES_PREFIX}/auxil/S{subject}_decoding_accuracy.npy", accuracy)
+    # np.save(f"./results/HeteroRC/auxil/S{subject}_{cfg.test_condition}_decoding_accuracy.npy", accuracy)
     
-    accuracy = np.load(f"{RES_PREFIX}/auxil/S{subject}_decoding_accuracy.npy")
+    accuracy = np.load(f"./results/HeteroRC/auxil/S{subject}_{cfg.test_condition}_decoding_accuracy.npy")
 
     peak_idx = int(np.argmax(accuracy))
     peak_time = float(times[peak_idx])
@@ -107,11 +107,11 @@ for subject in cfg.subjects:
     plt.xlabel("Time (s)", fontsize=12)
     plt.ylabel("Decoding Accuracy", fontsize=12)
     plt.title("HeteroRC Time-Resolved Decoding", fontsize=14)
-    plt.ylim(0.3, 1.0)
+    plt.ylim(0.3, accuracy[peak_idx]+0.1)
     plt.legend(frameon=False, loc="upper right")
     plt.grid(True, linestyle="--", alpha=0.6)
     plt.tight_layout()
-    plt.savefig(f"{RES_PREFIX}/fig/S{subject}_decoding_accuracy.png", dpi=200, bbox_inches='tight')
+    plt.savefig(f"{RES_PREFIX}/fig/S{subject}_{cfg.test_condition}_decoding_accuracy.png", dpi=200, bbox_inches='tight')
     plt.close()
 
     all_subj_decoding_scores.append(accuracy)
@@ -151,12 +151,12 @@ ax.axhline(0.5, linestyle="--", color="black", label="Chance Level (50%)")
 ax.set_xlabel("Time (s)", fontsize=12)
 ax.set_ylabel("Decoding Accuracy", fontsize=12)
 ax.set_title("HeteroRC Time-Resolved Decoding", fontsize=14)
-ax.set_ylim(0.3, 1.0)
+ax.set_ylim(0.3, group_avg_acc[peak_idx]+0.1)
 ax.legend(frameon=False, loc="upper right")
 ax.grid(True, linestyle="--", alpha=0.6)
 
 plt.tight_layout()
-plt.savefig(f"{RES_PREFIX}/fig/GROUP_decoding_accuracy.png", dpi=200, bbox_inches='tight')
+plt.savefig(f"{RES_PREFIX}/fig/GROUP_{cfg.test_condition}_decoding_accuracy.png", dpi=200, bbox_inches='tight')
 plt.close()
 
 #####################################################################
