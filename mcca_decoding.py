@@ -8,6 +8,7 @@ from script_handlers.data_handler import EEGDataLoader
 from script_handlers.analysis_handler import AnalysisHandler
 from script_handlers.results_handler import ResultsHandler
 from script_handlers.AlignMCCA import AlignMCCA
+from script_handlers.MCCA import MCCATransformer
 
 from sklearn.preprocessing import LabelEncoder
 from shared.heterorc.heterorc import time_resolved_decoding_heterorc  
@@ -90,6 +91,8 @@ def apply_mcca_and_decode(cfg : Configuration, n_components: int = 10):
     data_loader = EEGDataLoader(cfg)
     analysis_handler = AnalysisHandler(cfg)
 
+    mcca_handler = MCCATransformer(n_components_pca=50, n_components_mcca=10, r=0, nested_cv=True)
+
     all_epochs_orig = []
     X_list = []
     y_list = []
@@ -108,16 +111,29 @@ def apply_mcca_and_decode(cfg : Configuration, n_components: int = 10):
         y = epochs.events[:, -1]
         y_list.append(y)
         
-    print(f"Fitting MCCA shared space...")
-    aligner = AlignMCCA(n_components=n_components, regs=0.5, pca_var=1)
-    aligner.fit(X_list, y_list)
+    # print(f"Fitting MCCA shared space...")
+    # aligner = AlignMCCA(n_components=n_components, regs=0.5, pca_var=1)
+    # aligner.fit(X_list, y_list)
 
-    with open(f"{cfg.results_path}/{cfg.test_type}_aligner.pkl", 'wb') as f:
-        pickle.dump(aligner, f)
+    # with open(f"{cfg.results_path}/{cfg.test_type}_aligner.pkl", 'wb') as f:
+    #     pickle.dump(aligner, f)
 
     # Transform all subjects into the shared component space
     # Output is: (n_trials, n_times, n_components)
-    X_aligned_list = aligner.transform(X_list)
+    # X_aligned_list = aligner.transform(X_list)
+
+    # print(f"Fitting MCCA...")
+    mcca_handler.fit(X_list, y_list)
+    with open(f"{cfg.results_path}/{cfg.test_type}_mcca_transformer.pkl", 'wb') as f:
+            pickle.dump(mcca_handler, f)
+
+    X_aligned_list = []
+    for i in range(len(X_list)):
+        # transform_trials returns (n_trials, n_times, n_components)
+        X_mcca = mcca_handler.MCCA.transform_trials(X_list[i], subject=i)
+        X_aligned_list.append(X_mcca)
+
+    print(f"Transformed data shape: {X_aligned_list[0].shape}")
     
     print("Repackaging into MNE Epochs...")
     
@@ -148,7 +164,7 @@ def apply_mcca_and_decode(cfg : Configuration, n_components: int = 10):
         )
         aligned_epochs_list.append(aligned_epochs)
 
-        method = "HeteroRC" # HeteroRC logistic
+        method = "logistic" # HeteroRC logistic
         
         scores = decode_from_epochs(aligned_epochs, subj_id, analysis_handler, method=method)
         times = aligned_epochs.times
