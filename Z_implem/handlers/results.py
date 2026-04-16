@@ -18,35 +18,14 @@ from mpl_toolkits.axes_grid1 import make_axes_locatable
 from mne.viz import plot_compare_evokeds
 
 from handlers.config import Configuration
-from handlers.path import build_subject_file, build_group_file, ensure_dir
+from handlers.path import build_subject_file, build_group_file
+from handlers.figures import FigureHandler
 
 class ResultsHandler:
     def __init__(self, config: Configuration):
         self.config = config
+        self.fig_handler = FigureHandler(config)
         sns.set_theme(style="ticks")
-
-    # TODO: use path files instead
-    def _subject_label(self, subject) -> str:
-        if isinstance(subject, (int, np.integer)) or str(subject).isdigit():
-            return f"S{int(subject):02d}"
-        return str(subject)
-
-    def _context_suffix(self) -> str:
-        fname = self.config._build_full_parametric_path()
-        fname = fname.replace("__", " | ")
-
-        return fname
-
-    def _full_title(self, main_title: str) -> str:
-        return f"{main_title}\n{self._context_suffix()}"
-
-    def _figures_dir(self) -> Path:
-        save_dir = Path(self.config.results_path) / "figures"
-        ensure_dir(save_dir)
-        return save_dir
-
-    def _figure_name(self, stem: str) -> str:
-        return f"{stem}.png"
 
     def plot_group_results(self, df):
         fig, ax = plt.subplots(1, figsize=(12, 6))
@@ -89,7 +68,7 @@ class ResultsHandler:
             )
 
         ax.set_title(
-            self._full_title(f"Decoding Accuracy Over Time (Group)"),
+            self.fig_handler.make_full_title(f"Decoding Accuracy Over Time (Group)"),
             size=12,
             weight=700,
         )
@@ -99,7 +78,7 @@ class ResultsHandler:
         plt.tight_layout()
 
         if self.config.save_fig:
-            self._save_figure(fig, "decoding_acc_over_time", dpi=200)
+            self.fig_handler.save_figure(fig, "decoding_acc_over_time", dpi=200)
         else:
             plt.close()
 
@@ -199,33 +178,7 @@ class ResultsHandler:
             )
 
         if len(good_cluster_inds) > 0:
-            self._save_figure(fig, f"cluster_Tmap", group_str="GROUP")
-
-
-    def _build_figure_stem(self, stem: str, subject=None, group_str=None) -> str:
-        """Standardize figure filename stem with subject/group labels."""
-        if group_str is not None:
-            return f"{group_str}_{stem}"
-        if subject is not None:
-            label = self._subject_label(subject)
-            return f"{label}_{stem}"
-        return stem
-
-    def _save_figure(self, fig, stem: str, subject=None, group_str=None, dpi=200,
-                    facecolor='white', transparent=True, close_after=True) -> Path:
-        """Unified figure saving with consistent logging, directory handling, and cleanup."""
-        figname_stem = self._build_figure_stem(stem, subject=subject, group_str=group_str)
-        save_dir = self._figures_dir()
-        path = save_dir / self._figure_name(figname_stem)
-
-        if self.config.DBG: print(f"\nSaving figure to: {path}")
-
-        fig.savefig(path, dpi=dpi, facecolor=facecolor, transparent=transparent)
-
-        if close_after:
-            plt.close(fig)
-
-        return path
+            self.fig_handler.save_figure(fig, f"cluster_Tmap", group_str="GROUP")
 
     def _save_auxiliary_data(self, data, stem: str, subject=None, group_str=None, data_type='npy') -> Path:
         """Save auxiliary numpy arrays or other data alongside figures."""
@@ -472,14 +425,14 @@ class ResultsHandler:
                     evoked_figure = mne_obj.plot_joint(
                         # Optionnal timefreqs arg. If left empty, computes a single sensor contrib plot at "peak" value
                         timefreqs=((0.16, frequencies[0]), (0.6, frequencies[1]), (1.2, frequencies[2])),
-                        title=self._full_title(title_str), show=False
+                        title=self.fig_handler.make_full_title(title_str), show=False
                     )
                 else:
                     mne_obj = mne.EvokedArray(condition_data, epochs.info, tmin=epochs.times[0])
                     joint_kwargs = dict(ts_args=dict(time_unit="s"), topomap_args=dict(nrows=2, time_unit="s", size=4.0))
                     evoked_figure = mne_obj.plot_joint(
                         times=np.arange(0, epochs.times[-1], 0.200),
-                        title=self._full_title(title_str), show=False, **joint_kwargs
+                        title=self.fig_handler.make_full_title(title_str), show=False, **joint_kwargs
                     )
 
                 main_ax = None
@@ -494,7 +447,7 @@ class ResultsHandler:
 
                 figure_stem = f"sensor_contrib_patterns_{classe_label[condition_label]}" if band_name is None else f"sensor_contrib_patterns_{band_name}_{classe_label[condition_label]}"
                 patterns_stem = f"sensor_contrib_MNE_patterns_{classe_label[condition_label]}" if band_name is None else f"sensor_contrib_MNE_patterns_{band_name}_{classe_label[condition_label]}"
-                self._save_figure(evoked_figure, figure_stem, subject=subject, dpi=200)
+                self.fig_handler.save_figure(evoked_figure, figure_stem, subject=subject, dpi=200)
                 self._save_auxiliary_data(patterns, patterns_stem, subject=subject)
         
             patterns = np.mean(patterns, axis=0)
@@ -511,12 +464,12 @@ class ResultsHandler:
             )
             evoked_figure = mne_obj_avg.plot_joint(
                 timefreqs=((0.16, frequencies[0]), (0.6, frequencies[1]), (1.2, frequencies[2])),
-                title=self._full_title(title_str), show=False)
+                title=self.fig_handler.make_full_title(title_str), show=False)
         else:
             mne_obj_avg = mne.EvokedArray(patterns, epochs.info, tmin=epochs.times[0])
             evoked_figure = mne_obj_avg.plot_joint(
                 times=np.arange(0, epochs.times[-1], 0.200),
-                title=self._full_title(title_str), show=False, **joint_kwargs
+                title=self.fig_handler.make_full_title(title_str), show=False, **joint_kwargs
             )
         
         main_ax = None
@@ -531,7 +484,7 @@ class ResultsHandler:
 
         figure_stem = f"sensor_contrib_patterns" if band_name is None else f"sensor_contrib_patterns_{band_name}"
         patterns_stem = f"sensor_contrib_MNE_patterns" if band_name is None else f"sensor_contrib_MNE_patterns_{band_name}"
-        self._save_figure(evoked_figure, figure_stem, subject=subject, dpi=200)
+        self.fig_handler.save_figure(evoked_figure, figure_stem, subject=subject, dpi=200)
         self._save_auxiliary_data(patterns, patterns_stem, subject=subject)
 
         return patterns
@@ -564,11 +517,11 @@ class ResultsHandler:
         )
         ax.set_xlabel("Time 2 (s)")
         ax.set_ylabel("Time 1 (s)")
-        ax.set_title(self._full_title("Rotation Angle Matrix (Group Average)"), fontweight="bold")
+        ax.set_title(self.fig_handler.make_full_title("Rotation Angle Matrix (Group Average)"), fontweight="bold")
         cbar = plt.colorbar(im, ax=ax)
         cbar.set_label("Rotation angle (degrees)")
         plt.tight_layout()
-        self._save_figure(fig, "rotation_angles", group_str="AVERAGE", dpi=200)
+        self.fig_handler.save_figure(fig, "rotation_angles", group_str="AVERAGE", dpi=200)
 
     def average_sensor_contrib(self, patterns_list, epochs_info, epoch_times):
         # patterns_list is a list of arrays with shape (n_sensors, n_times) for each subject
@@ -586,23 +539,23 @@ class ResultsHandler:
             )
             evoked_figure = mne_obj_avg.plot_joint(
                 timefreqs=((0.16, frequencies[0]), (0.6, frequencies[1]), (1.2, frequencies[2])),
-                title=self._full_title(title_str), show=False)
+                title=self.fig_handler.make_full_title(title_str), show=False)
         else:
             mne_obj_avg = mne.EvokedArray(avg_patterns, epochs_info, tmin=epoch_times[0])
             joint_kwargs = dict(ts_args=dict(time_unit="s"), topomap_args=dict(nrows=2, time_unit="s"))
             evoked_figure = mne_obj_avg.plot_joint(
                 times=np.arange(epoch_times[0], epoch_times[-1], 0.200),
-                title=self._full_title(title_str), show=False, **joint_kwargs
+                title=self.fig_handler.make_full_title(title_str), show=False, **joint_kwargs
             )
         # evoked_avg = mne.EvokedArray(avg_patterns, epochs_info, tmin=epoch_start_time)
         # joint_kwargs = dict(ts_args=dict(time_unit="s"), topomap_args=dict(nrows=2, time_unit="s"))
         # avg_fig = evoked_avg.plot_joint(
         #     times=np.arange(0.4, 1.00, 0.100),
-        #     title=self._full_title("Sensor Patterns (Group Average)"),
+        #     title=self.fig_handler.make_full_title("Sensor Patterns (Group Average)"),
         #     show=False,
         #     **joint_kwargs
         # )
-        self._save_figure(evoked_figure, "sensor_contrib_patterns", group_str="AVERAGE", dpi=200)
+        self.fig_handler.save_figure(evoked_figure, "sensor_contrib_patterns", group_str="AVERAGE", dpi=200)
         self._save_auxiliary_data(avg_patterns, "sensor_contrib_MNE_patterns", group_str="AVERAGE")
 
     def stats(self, X):
@@ -678,12 +631,12 @@ class ResultsHandler:
         ax.set_xlabel("Time 2 (s)")
         ax.set_ylabel("Time 1 (s)")
         title_stem = f"Rotation Angle Matrix ({self._subject_label(subject)})" if band_name is None else f"Rotation Angle Matrix ({self._subject_label(subject)} - {band_name})"
-        ax.set_title(self._full_title(title_stem), fontweight="bold")
+        ax.set_title(self.fig_handler.make_full_title(title_stem), fontweight="bold")
         cbar = plt.colorbar(im, ax=ax)
         cbar.set_label("Rotation angle (degrees)")
         plt.tight_layout()
         fig_stem = f"rotation_angles" if band_name is None else f"rotation_angles_{band_name}"
-        self._save_figure(fig, fig_stem, subject=subject, dpi=200)
+        self.fig_handler.save_figure(fig, fig_stem, subject=subject, dpi=200)
 
         return angle_matrix
 
@@ -715,7 +668,7 @@ class ResultsHandler:
         )
         ax.set_xlabel('Test time')
         ax.set_ylabel('Train time')
-        ax.set_title(self._full_title("Temporal Generalization Matrix (Group Average)"))
+        ax.set_title(self.fig_handler.make_full_title("Temporal Generalization Matrix (Group Average)"))
         # ax.set_xticks([])
         cbar = plt.colorbar(im, ax=ax)
         cbar.set_label("Decoding accuracy (AUC)")
@@ -724,7 +677,7 @@ class ResultsHandler:
         ax.contour(epoch_times, epoch_times, significant_mask)
 
         plt.tight_layout()
-        self._save_figure(fig, "GROUP_generalization_matrix_with_p_value", dpi=200, facecolor="white", transparent=False, close_after=False)
+        self.fig_handler.save_figure(fig, "GROUP_generalization_matrix_with_p_value", dpi=200, facecolor="white", transparent=False, close_after=False)
 
     def plot_TGM(self, subject, time_gen_avg_scores, epochs: mne.Epochs = None, group_str=None, train_cond = "", test_cond = ""):
 
@@ -772,7 +725,7 @@ class ResultsHandler:
         ax.set_ylabel(f"{train_cond} Training time (s)")
 
         scope_label = group_str if group_str is not None else self._subject_label(subject)
-        ax.set_title(self._full_title(f"Temporal Generalization Matrix ({scope_label})"), fontweight="bold")
+        ax.set_title(self.fig_handler.make_full_title(f"Temporal Generalization Matrix ({scope_label})"), fontweight="bold")
         ax.axhline(stim_onset, color="k")
         ax.axvline(stim_onset, color="k")
         ax.axhline(stim_offset, color="k")
@@ -791,7 +744,7 @@ class ResultsHandler:
         
         # polishing the layout
         plt.tight_layout()
-        self._save_figure(fig, "generalization_matrix", subject=subject, group_str=group_str, dpi=200, facecolor="white", transparent=False)
+        self.fig_handler.save_figure(fig, "generalization_matrix", subject=subject, group_str=group_str, dpi=200, facecolor="white", transparent=False)
 
 
     def save_sensor_contrib_fig(self, scores, epochs, subject):
@@ -832,13 +785,13 @@ class ResultsHandler:
         cbar.set_yticklabels([f"{tick:.2f}" for tick in np.linspace(vmin, vmax, 7)])
 
         fig.suptitle(
-            self._full_title(f"Sensor Contribution Topomaps ({self._subject_label(subject)})"),
+            self.fig_handler.make_full_title(f"Sensor Contribution Topomaps ({self._subject_label(subject)})"),
             y=1.02,
             fontsize=11,
             fontweight="bold",
         )
 
-        self._save_figure(fig, "sensors_contribution_to_decoding_norm", subject=subject, dpi=200, facecolor="white", transparent=False)
+        self.fig_handler.save_figure(fig, "sensors_contribution_to_decoding_norm", subject=subject, dpi=200, facecolor="white", transparent=False)
 
 
     def get_model_predictions_wrapper(self, fitted_time_decoder, epochs, subject, force_recompute=False):
@@ -1032,7 +985,7 @@ class ResultsHandler:
         ax.set_xlabel('Predicted Label')
         ax.set_ylabel('True Label')
         
-        save_path = self._save_figure(fig, f"confusion_matrix_{str_suffix}", subject=subject_id)
+        save_path = self.fig_handler.save_figure(fig, f"confusion_matrix_{str_suffix}", subject=subject_id)
         return cm
 
     def plot_group_prediction_distribution(self, group_epo_df, str_suffix="", time_window=None):
@@ -1076,4 +1029,4 @@ class ResultsHandler:
         plt.legend(title="Model Predicted as...", loc='upper right')
         plt.tight_layout()
 
-        self._save_figure(fig, f"group_prediction_profile_highlighted_{str_suffix}", group_str="AVERAGE")
+        self.fig_handler.save_figure(fig, f"group_prediction_profile_highlighted_{str_suffix}", group_str="AVERAGE")
