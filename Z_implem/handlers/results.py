@@ -27,60 +27,13 @@ class ResultsHandler:
         self.fig_handler = FigureHandler(config)
         sns.set_theme(style="ticks")
 
-    def plot_group_results(self, df):
-        fig, ax = plt.subplots(1, figsize=(12, 6))
-        
-        ax.axhline(y=(1.0/self.config.num_class_per_test_cond[self.config.test_condition]),
-                   color="k", ls="--", label="Chance level")
-        ax.axvline(x=self.config.stim_onset, color="k", ls="-") # plotting the stimulus onset
-        ax.axvline(x=self.config.stim_offset, color="k", ls="-") # and offset
-        ax.axvspan(self.config.stim_onset, self.config.stim_offset, alpha=0.1, color="black") # plotting the stimulus duration
-
-        if self.config.DBG: print("\nComputing average decoding accuracy")
-        # Checking if df contains frequency band information:
-        if "band" in df.columns:
-            # Plotting separate lines for each frequency band
-            bands = df["band"].unique()
-            for band in bands:
-                band_df = df[df["band"] == band]
-                sns.lineplot(
-                    data=band_df,
-                    x="time",
-                    y="score",
-                    ax=ax,
-                    lw=2,
-                    estimator="mean",
-                    errorbar=("ci", 95),
-                    n_boot=1000,
-                    label=f"{band} ({self.config.tfr_freq_bands[band][0]}-{self.config.tfr_freq_bands[band][1]} Hz)"
-                )
-        else:
-            sns.lineplot(
-                data=df, 
-                x="time", 
-                y="score", 
-                ax=ax,
-                lw=2, 
-                estimator="mean", 
-                errorbar=("ci", 95),
-                n_boot=1000,
-                label="Average accuracy"
-            )
-
-        ax.set_title(
-            self.fig_handler.make_full_title(f"Decoding Accuracy Over Time (Group)"),
-            size=12,
-            weight=700,
-        )
-        ax.set_xlabel("Time (s)", size=12)
-        ax.set_ylabel("Decoding accuracy (AUC)", size=12)
-        plt.legend(loc="upper right")
-        plt.tight_layout()
-
-        if self.config.save_fig:
-            self.fig_handler.save_figure(fig, "decoding_acc_over_time", dpi=200)
-        else:
-            plt.close()
+    def plot_decoding_results(self, subj_df):
+        self.fig_handler.plot_decoding_scores(scores=subj_df["score"],
+                                              subject=subj_df["subject"].iloc[0],
+                                              times=subj_df["time"],
+                                              fig_title_base=f"Decoding Accuracy Over Time (S{subj_df['subject'].iloc[0]})")
+    def plot_group_decoding_results(self, df):
+        self.fig_handler.plot_group_decoding_scores(df)
 
     def vizualize_clusters(self, cluster_stats, epochs):
         F_obs, clusters, p_values, _ = cluster_stats

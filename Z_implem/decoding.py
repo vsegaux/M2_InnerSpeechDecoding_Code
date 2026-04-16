@@ -31,6 +31,7 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Configuration loop")):
         subj_mean_score = analysis_class.run_decoding(epochs, subject, use_cache=True)
         times = None if epochs is None else (epochs[0].times if isinstance(epochs, list) else epochs.times)
         subj_df = analysis_class.format_results(subj_mean_score, times, subject)
+        results_class.plot_decoding_results(subj_df)
         all_subj_data.append(subj_df)
 
         # Generalization
@@ -44,7 +45,7 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Configuration loop")):
         if len(all_subj_data) == len(cfg.subjects):
             # Decoding
             trial_df = pd.concat(all_subj_data, ignore_index=True)
-            results_class.plot_group_results(trial_df)
+            results_class.plot_group_decoding_results(trial_df)
             metrics = results_class.compute_metrics(trial_df)
             summary_df = pd.DataFrame([metrics])
 

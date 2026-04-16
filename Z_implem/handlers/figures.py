@@ -2,6 +2,7 @@ from pathlib import Path
 from matplotlib.figure import Figure
 import matplotlib.pyplot as plt
 import numpy as np
+import seaborn as sns
 
 import handlers.path as PathLib
 from handlers.config import Configuration
@@ -53,3 +54,74 @@ class FigureHandler:
         plt.close(fig)
 
         return path
+    
+    def plot_decoding_scores(self, scores, subject, times, fig_title_base):
+        fig, ax = plt.subplots(1, figsize=(12, 6))
+
+        ax.axhline(y=(1.0/self.config.num_class_per_test_cond[self.config.test_condition]),
+                   color="k", ls="--", label="Chance level")
+        ax.axvspan(self.config.stim_onset, self.config.stim_offset, color="gray", alpha=0.15, label="Cue Interval")
+
+        ax.plot(times, scores, color="C0", lw=2, label="Decoding accuracy")
+
+        ax.set_title(
+            self.make_full_title(fig_title_base), 
+            size=12,
+            weight=700,
+        )
+        ax.set_xlabel("Time (s)", size=12)
+        ax.set_ylabel("Decoding accuracy", size=12)
+        plt.legend(loc="upper right")
+        plt.tight_layout()
+        self.save_figure(fig, "decoding_accuracy", subject=subject)
+        plt.close()
+
+    def plot_group_decoding_scores(self, df):
+        fig, ax = plt.subplots(1, figsize=(12, 6))
+        
+        ax.axhline(y=(1.0/self.config.num_class_per_test_cond[self.config.test_condition]),
+                   color="k", ls="--", label="Chance level")
+        ax.axvspan(self.config.stim_onset, self.config.stim_offset, color="gray", alpha=0.15, label="Cue Interval")
+
+        # Checking if df contains frequency band information:
+        if "band" in df.columns:
+            # Plotting separate lines for each frequency band
+            bands = df["band"].unique()
+            for band in bands:
+                band_df = df[df["band"] == band]
+                sns.lineplot(
+                    data=band_df,
+                    x="time",
+                    y="score",
+                    ax=ax,
+                    lw=2,
+                    estimator="mean",
+                    errorbar=("ci", 95),
+                    n_boot=1000,
+                    label=f"{band} ({self.config.tfr_freq_bands[band][0]}-{self.config.tfr_freq_bands[band][1]} Hz)"
+                )
+        else:
+            sns.lineplot(
+                data=df, 
+                x="time", 
+                y="score", 
+                ax=ax,
+                lw=2, 
+                estimator="mean", 
+                errorbar=("ci", 95),
+                n_boot=1000,
+                label="Average accuracy"
+            )
+
+        ax.set_title(
+            self.make_full_title(f"Decoding Accuracy Over Time (Group)"),
+            size=12,
+            weight=700,
+        )
+        ax.set_xlabel("Time (s)", size=12)
+        ax.set_ylabel("Decoding accuracy", size=12)
+        plt.legend(loc="upper right")
+        plt.tight_layout()
+
+        self.save_figure(fig, "decoding_accuracy", group_str="AVG")
+        plt.close()
