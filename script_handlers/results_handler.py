@@ -14,10 +14,7 @@ from mne.decoding import get_coef
 from scipy.ndimage import gaussian_filter
 from mne.stats import spatio_temporal_cluster_1samp_test
 from scipy.spatial.distance import cosine
-import shap
 from mne.decoding import SlidingEstimator
-import torch
-from tqdm import tqdm
 import pandas as pd
 
 from mpl_toolkits.axes_grid1 import make_axes_locatable
@@ -105,10 +102,10 @@ class ResultsHandler:
         else:
             plt.close()
 
-    def vizualize_clusters(self, cluster_stats, epochs, subject):
+    def vizualize_clusters(self, cluster_stats, epochs):
         F_obs, clusters, p_values, _ = cluster_stats
 
-        print(f"Subject {subject}: Found {len(clusters)} clusters.")
+        print(f"Found {len(clusters)} clusters.")
         print(f"P values: {p_values}")
 
 
@@ -116,10 +113,12 @@ class ResultsHandler:
         # picked alpha level: "p_accept".
         # NOTE: remember the caveats with respect to "significant" clusters that
         # we mentioned in the introduction of this tutorial!
-        p_accept = 0.12
+        p_accept = 0.002
         good_cluster_inds = np.where(p_values < p_accept)[0]
 
-        print(f"Subject {subject}: Found {len(good_cluster_inds)} significant clusters (p_accept={p_accept}).")
+        print(f"Found {len(good_cluster_inds)} significant clusters (p_accept={p_accept}).")
+
+        print(f"First significant cluster: {clusters[good_cluster_inds[0]]}")
 
         # configure variables for visualization
         colors = {"pronounced/up": "crimson", "pronounced/down": "steelblue"}
@@ -131,7 +130,7 @@ class ResultsHandler:
         # loop over clusters
         for i_clu, clu_idx in enumerate(good_cluster_inds):
             # unpack cluster information, get unique indices
-            time_inds, space_inds = np.squeeze(clusters[clu_idx])
+            time_inds, space_inds = np.where(clusters[clu_idx])
             ch_inds = np.unique(space_inds)
             time_inds = np.unique(time_inds)
 
@@ -172,7 +171,7 @@ class ResultsHandler:
             ax_colorbar = divider.append_axes("right", size="5%", pad=0.05)
             plt.colorbar(image, cax=ax_colorbar)
             ax_topo.set_xlabel(
-                "Averaged F-map ({:0.3f} - {:0.3f} s)".format(*sig_times[[0, -1]])
+                "Averaged T-map ({:0.3f} - {:0.3f} s)".format(*sig_times[[0, -1]])
             )
 
             # add new axis for time courses and plot time courses
@@ -198,8 +197,8 @@ class ResultsHandler:
                 (ymin, ymax), sig_times[0], sig_times[-1], color="orange", alpha=0.3
             )
 
-        if len(good_cluster_inds) == 0:
-            self._save_figure(fig, f"cluster_Fmap", subject=subject)
+        if len(good_cluster_inds) > 0:
+            self._save_figure(fig, f"cluster_Tmap", group_str="GROUP")
 
 
     def _build_figure_stem(self, stem: str, subject=None, group_str=None) -> str:
@@ -218,8 +217,8 @@ class ResultsHandler:
         save_dir = self._figures_dir()
         path = save_dir / self._figure_name(figname_stem)
 
-        if self.config.DBG:
-            print(f"\nSaving figure to: {path}")
+        # if self.config.DBG:
+        print(f"\nSaving figure to: {path}")
 
         fig.savefig(path, dpi=dpi, facecolor=facecolor, transparent=transparent)
 

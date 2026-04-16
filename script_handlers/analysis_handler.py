@@ -440,42 +440,68 @@ class AnalysisHandler:
 
         return sensors_scores
     
-    def get_cluster_stats(self, epochs, subject):
+    def get_cluster_stats(self, all_patterns, all_epochs):
         # Doc. at: https://mne.tools/stable/auto_tutorials/stats-sensor-space/75_cluster_ftest_spatiotemporal.html
         tail = 1
         alpha_cluster_forming = 0.001
 
-        # TODO: Handle TFR, and Hilbert...?
-        X = [epochs[event_name].get_data(copy=False) for event_name in epochs.event_id]
-        X = [np.transpose(x, (0, 2, 1)) for x in X]
-        # expected dimension: epochs, times, channels
+        # # TODO: Handle TFR, and Hilbert...?
+        # X = [epochs[event_name].get_data(copy=False) for event_name in epochs.event_id]
+        # X = [np.transpose(x, (0, 2, 1)) for x in X]
+        # # expected dimension: epochs, times, channels
+
+        X = np.asarray(all_patterns) # (n_subjects, n_channels, n_times)
+        X = np.transpose(X, (0, 2, 1))
+
+        print(f"Subject's patterns std: {X.std()}")
+        input()
+        # expected dimension: subjects, times, channels
+        # X.shape = (10, 321, 128)
+        print(f"Shape of X: {X.shape}")
+        n_subjects = X.shape[0]
+        df = n_subjects - 1
+        t_thresh = scipy.stats.t.ppf(1 - alpha_cluster_forming / 2, df=df)
+        print(f"Calculated t-threshold: {t_thresh}")
 
         # For an F test we need the degrees of freedom for the numerator
         # (number of conditions - 1) and the denominator (number of observations
         # - number of conditions):
-        n_conditions = len(epochs.event_id)
-        n_observations = len(X[0])
-        dfn = n_conditions - 1
-        dfd = n_observations - n_conditions
+        # n_conditions = len(all_epochs.event_id)
+        # n_observations = len(X[0])
+        # dfn = n_conditions - 1
+        # dfd = n_observations - n_conditions
 
         # Note: we calculate 1 - alpha_cluster_forming to get the critical value
         # on the right tail
-        f_thresh = scipy.stats.f.ppf(1 - alpha_cluster_forming, dfn=dfn, dfd=dfd)
+        # f_thresh = scipy.stats.f.ppf(1 - alpha_cluster_forming, dfn=dfn, dfd=dfd)
 
-        adjacency, ch_names = find_ch_adjacency(epochs.info, ch_type="eeg")
+        adjacency, ch_names = find_ch_adjacency(all_epochs.info, ch_type="eeg")
         # print(type(adjacency))  # it's a sparse matrix!
-        # mne.viz.plot_ch_adjacency(epochs.info, adjacency, ch_names)
+        # mne.viz.plot_ch_adjacency(all_epochs.info, adjacency, ch_names)
 
         # run the cluster based permutation analysis
-        cluster_stats = spatio_temporal_cluster_test(
+        cluster_stats = mne.stats.spatio_temporal_cluster_1samp_test(
             X,
-            n_permutations=1000,
-            threshold=f_thresh,
-            tail=tail,
-            n_jobs=None,
-            buffer_size=None,
+            n_permutations=10000,
+            tail=0,
+            #tail=1,
+            threshold=t_thresh,
+            # threshold=dict(start=0.0, step=0.1),
             adjacency=adjacency,
-        )
+            max_step=1,
+            out_type="mask",
+            verbose=True,
+            n_jobs=10
+            )
+        # cluster_stats = spatio_temporal_cluster_test(
+        #     X,
+        #     n_permutations=1000,
+        #     threshold=f_thresh,
+        #     tail=tail,
+        #     n_jobs=None,
+        #     buffer_size=None,
+        #     adjacency=adjacency,
+        # )
         return cluster_stats
 
     def get_zone_sensors_scores(self, epochs, subject, n_closest=10):
