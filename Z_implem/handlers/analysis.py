@@ -73,7 +73,7 @@ class AnalysisHandler:
             
         return make_pipeline(*steps)
 
-    def load_decoding_results(self, subject_id, is_generalizing=False):
+    def _load_decoding_results(self, subject_id, is_generalizing=False):
         try:
             if is_generalizing:
                 file_path = build_subject_file(self.config.results_path, subject_id, "generalizing_decoding_result.npy", create_dir=False)
@@ -83,30 +83,34 @@ class AnalysisHandler:
         except Exception as e:
             if self.config.DBG: print(f"Failed to load existing results for Subject {subject_id}: {e}")
             return None
+        
+    def _save_decoding_results(self, subject_id, results, is_generalizing=False):
+        if is_generalizing:
+            file_path = build_subject_file(self.config.results_path, subject_id, "generalizing_decoding_result.npy", create_dir=True)
+        else:
+            file_path = build_subject_file(self.config.results_path, subject_id, "sliding_decoding_result.npy", create_dir=True)
+        np.save(file=file_path, arr=results)
 
-    def run_decoding(self, data_obj: mne.Epochs, subject_id, time_decod = None, is_generalizing=False, use_cache = True):
 
-        try:
-            if use_cache:
-                suffix_str = "generalizing_decoding_result.npy" if is_generalizing else "sliding_decoding_result.npy"
-                file_path = build_subject_file(self.config.results_path, subject_id, suffix_str, create_dir=False)
-                return np.load(file_path)
-        except Exception as e:
-            if self.config.DBG: print(f"Failed to load existing generalizing results for Subject {subject_id}, computing new results...")
+    def run_decoding(self, epochs: mne.Epochs, subject_id, is_generalizing=False, use_cache=True) -> pd.DataFrame:
 
+        if use_cache:
+            results = self._load_decoding_results(subject_id, is_generalizing)
+            if results is not None:
+                return results
         multi_class = False if self.config.num_class_per_test_cond[self.config.test_condition] == 2 else True
         
         if self.config.test_type == "TFR":
             if self.config.DBG: print(f"\nExtracting and reshaping TFR data for decoding")
-            X = data_obj.get_data() # Shape: (n_epochs, n_channels, n_freqs, n_times)            
+            X = epochs.get_data() # Shape: (n_epochs, n_channels, n_freqs, n_times)            
         else:
             if self.config.hilbert == True:
                 if self.config.DBG: print(f"\nApplying Hilbert transform")
-                data_obj = data_obj.copy().apply_hilbert(picks=None,
+                epochs = epochs.copy().apply_hilbert(picks=None,
                                             n_jobs=-1,
                                             n_fft=None,
                                             verbose=False)
-                X_complex = data_obj.get_data()
+                X_complex = epochs.get_data()
                 real_part = np.real(X_complex)
                 imag_part = np.imag(X_complex)
 
@@ -115,40 +119,43 @@ class AnalysisHandler:
                 else:
                     X = np.concatenate([real_part, imag_part], axis=1)
             else:
-                X = data_obj.get_data()
+                X = epochs.get_data()
 
-        y = data_obj.events[:, -1]
+        y = epochs.events[:, -1]
         y = LabelEncoder().fit_transform(y)
         
         if self.config.DBG: print(f"\nStarting time decoding with classifier: {self.config.classifier_type.upper()}")
         
-        if time_decod is None:
-            time_decod = SlidingEstimator(
+        if is_generalizing:
+            decoding_estimator = GeneralizingEstimator(
                 self.pipeline, 
-                n_jobs=1, 
+                n_jobs=2,
+                scoring= "accuracy" if multi_class else "roc_auc", 
+                verbose=self.config.DBG
+            )
+        else:
+            decoding_estimator = SlidingEstimator(
+                self.pipeline, 
+                n_jobs=2, 
                 scoring= "accuracy" if multi_class else "roc_auc", 
                 verbose=False
             )
 
-            scores = cross_val_multiscore(
-                time_decod, X, y, 
-                cv=self.config.cv_folds, 
-                n_jobs=1 if self.config.classifier_type == "mlp" else -1, # # n_jobs=1 because PyTorch models cannot be pickled and pickling is called by joblib when n_jobs > 
-                verbose=False
-            )
+        scores = cross_val_multiscore(
+            decoding_estimator, X, y, 
+            cv=self.config.cv_folds, 
+            n_jobs=6,
+            verbose=False
+        )
 
-            scores = scores.mean(axis=0)
-            file_path = build_subject_file(self.config.results_path, subject_id, "sliding_decoding_result.npy", create_dir=True)
-            if use_cache:
-                np.save(file=file_path, arr=scores)
-            
-        else:
-            scores = time_decod.score(X, y)
-            file_path = build_subject_file(self.config.results_path, subject_id, "generalizing_decoding_result.npy", create_dir=True)
-            if use_cache:
-                np.save(file=file_path, arr=scores)
+        scores = scores.mean(axis=0)
         
-        return scores
+        self._save_decoding_results(subject_id, scores, is_generalizing)
+
+        # TODO: Handle generalization
+        scores_df = self._format_results(scores, epochs.times, subject_id)
+        
+        return scores_df
 
     def fit_decoding_model(self, epochs, subject_id, band_name=None, is_generalizing=False, force_recompute=False):
         if not force_recompute:
@@ -239,36 +246,31 @@ class AnalysisHandler:
         raise FileNotFoundError(f"Failed to load sliding estimator for Subject {subject_id}")
         
 
-    def format_results(self, scores, times, subject_id):
-        if isinstance(scores, pd.DataFrame):
-            # Read them from file already.
-            return scores
+    def _format_results(self, scores, times, subject_id):
 
-        if isinstance(scores, list):
-            # If scores is a list of arrays (from TFR)
-            band_dict = self.config.tfr_freq_bands
-            band_names = list(band_dict.keys())
-            res_dfs = []
-            for i, (band, score) in enumerate(zip(band_names, scores)):
-                df = pd.DataFrame({
-                    "time": times,
-                    "score": score,
-                    "subject": subject_id,
-                    "condition": self.config.test_condition,
-                    "band": band
-                })
-                res_dfs.append(df)
-            res_df = pd.concat(res_dfs, ignore_index=True)
-        else:
-            res_df = pd.DataFrame({
-                "time": times,
-                "score": scores,
-                "subject": subject_id,
-                "condition": self.config.test_condition
-            })
-
-        file_path = build_subject_file(self.config.results_path, subject_id, "sliding_decoding_result.csv", create_dir=True)
-        res_df.to_csv(file_path, index=False)
+        # TODO: Handle TFR properly!
+        # if isinstance(scores, list):
+        #     # If scores is a list of arrays (from TFR)
+        #     band_dict = self.config.tfr_freq_bands
+        #     band_names = list(band_dict.keys())
+        #     res_dfs = []
+        #     for i, (band, score) in enumerate(zip(band_names, scores)):
+        #         df = pd.DataFrame({
+        #             "time": times,
+        #             "score": score,
+        #             "subject": subject_id,
+        #             "condition": self.config.test_condition,
+        #             "band": band
+        #         })
+        #         res_dfs.append(df)
+        #     res_df = pd.concat(res_dfs, ignore_index=True)
+        # else:
+        res_df = pd.DataFrame({
+            "time": times,
+            "score": scores,
+            "subject": subject_id,
+            "condition": self.config.test_condition
+        })
 
         return res_df
         
@@ -341,109 +343,6 @@ class AnalysisHandler:
         if path.exists():
             return np.load(path)
         return None
-    
-    def run_temporal_generalization(self, epochs, subject, force_recompute=False):
-
-        if not force_recompute:
-            try:
-                if self.config.DBG: print(f"\nTrying to load existing generalization scores for Subject {subject}...")
-                return self._load_generalization_scores(subject)
-            except FileNotFoundError:
-                if self.config.DBG: print(f"No existing generalization scores found for Subject {subject}. Running temporal generalization analysis...")
-
-        multi_class = False if self.config.num_class_per_test_cond[self.config.test_condition] == 2 else True
-
-        if self.config.hilbert == True and self.config.test_type == "TIME":
-            if self.config.DBG: print(f"\nApplying Hilbert transform")
-            epochs = epochs.copy().apply_hilbert(picks=None,
-                                          n_jobs=-1,
-                                          n_fft=None,
-                                          verbose=False)
-            X_complex = epochs.get_data()
-            real_part = np.real(X_complex)
-            imag_part = np.imag(X_complex)
-
-            if self.config.hilbert_env:
-                X = np.abs(X_complex)
-            else:
-                X = np.concatenate([real_part, imag_part], axis=1)
-        else:
-            X = epochs.get_data()
-
-        y = epochs.events[:, -1]
-        y = LabelEncoder().fit_transform(y)
-        
-        if self.config.DBG: print(f"\nStarting time generalization with classifier: {self.config.classifier_type.upper()}")
-        
-        time_gen = GeneralizingEstimator(
-            self.pipeline, 
-            n_jobs=1 if self.config.classifier_type == "mlp" else 2,
-            scoring= "accuracy" if multi_class else "roc_auc", 
-            verbose=self.config.DBG
-        )
-
-        time_gen_scores = cross_val_multiscore(time_gen, X, y, cv=self.config.cv_folds, n_jobs=6, verbose=self.config.DBG)
-
-        mean_time_gen_scores = time_gen_scores.mean(axis=0)
-
-        output_file = build_subject_file(self.config.results_path, subject, "generalization_scores.npy", create_dir=True)
-        np.save(file=output_file, arr=mean_time_gen_scores)
-
-        return mean_time_gen_scores
-    
-    def _load_generalization_scores(self, subject):
-        path = build_subject_file(self.config.results_path, subject, "generalization_scores.npy")
-        if path.exists():
-            return np.load(path)
-
-        legacy_path = f"{self.config.results_path}/S{subject}_generalization_scores.npy"
-        return np.load(legacy_path)
-
-    def run_GROUP_temporal_generalization(self, all_epochs_list):
-        multi_class = False if self.config.num_class_per_test_cond[self.config.test_condition] == 2 else True
-        
-        X_list = []
-        y_list = []
-        groups_list = []
-
-        for i, epochs in enumerate(all_epochs_list):
-            if self.config.hilbert:
-                if self.config.DBG: print(f"Applying Hilbert to Subject {i}")
-                curr_epochs = epochs.copy().apply_hilbert(n_jobs=-1, verbose=False)
-                X_complex = curr_epochs.get_data()
-                if self.config.hilbert_env:
-                    X_subj = np.abs(X_complex)
-                else:
-                    X_subj = np.concatenate([np.real(X_complex), np.imag(X_complex)], axis=1)
-            else:
-                X_subj = epochs.get_data()
-
-            X_list.append(X_subj)
-            y_list.append(epochs.events[:, -1])
-            
-            groups_list.append(np.full(len(epochs.events), i))
-
-        X = np.concatenate(X_list, axis=0)
-        y = np.concatenate(y_list, axis=0)
-        groups = np.concatenate(groups_list, axis=0)
-
-        y = LabelEncoder().fit_transform(y)
-
-        time_gen = GeneralizingEstimator(
-            self.pipeline, 
-            n_jobs=1 if self.config.classifier_type == "mlp" else 2,
-            scoring="accuracy" if multi_class else "roc_auc", 
-            verbose=self.config.DBG
-        )
-
-        time_gen_scores = cross_val_multiscore(time_gen, X, y, cv=LeaveOneGroupOut(), groups=groups, n_jobs=6, verbose=self.config.DBG)
-
-        mean_time_gen_scores = time_gen_scores.mean(axis=0)
-
-        output_file = build_group_file(self.config.results_path, "generalization_scores.npy", create_dir=True)
-        np.save(file=output_file, arr=mean_time_gen_scores)
-
-        return mean_time_gen_scores
 
     def split_epochs(self, epochs, train_ratio=0.8):
         indices = np.arange(len(epochs))

@@ -26,11 +26,10 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Configuration loop")):
     # all_generalization_scores = []
     for subject in tqdm(cfg.subjects, desc=f"Subject loop", leave=False):
         epochs = data_loader.load_subject_epochs(subject, force_compute=True)
+        times = epochs.times
 
         # Decoding
-        subj_mean_score = analysis_class.run_decoding(epochs, subject, use_cache=True)
-        times = None if epochs is None else (epochs[0].times if isinstance(epochs, list) else epochs.times)
-        subj_df = analysis_class.format_results(subj_mean_score, times, subject)
+        subj_df = analysis_class.run_decoding(epochs, subject, is_generalizing=False, use_cache=True)
         results_class.plot_decoding_results(subj_df)
         all_subj_data.append(subj_df)
 
