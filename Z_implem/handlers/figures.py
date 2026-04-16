@@ -3,6 +3,7 @@ from matplotlib.figure import Figure
 import matplotlib.pyplot as plt
 import numpy as np
 import seaborn as sns
+import pandas as pd
 
 import handlers.path as PathLib
 from handlers.config import Configuration
@@ -54,64 +55,40 @@ class FigureHandler:
         plt.close(fig)
 
         return path
-    
-    def plot_decoding_scores(self, scores, subject, times, fig_title_base):
+
+    def plot_decoding_scores(self, df: pd.DataFrame, sig_clusters=None):
         fig, ax = plt.subplots(1, figsize=(12, 6))
 
-        ax.axhline(y=(1.0/self.config.num_class_per_test_cond[self.config.test_condition]),
-                   color="k", ls="--", label="Chance level")
-        ax.axvspan(self.config.stim_onset, self.config.stim_offset, color="gray", alpha=0.15, label="Cue Interval")
-
-        ax.plot(times, scores, color="C0", lw=2, label="Decoding accuracy")
-
-        ax.set_title(
-            self.make_full_title(fig_title_base), 
-            size=12,
-            weight=700,
-        )
-        ax.set_xlabel("Time (s)", size=12)
-        ax.set_ylabel("Decoding accuracy", size=12)
-        plt.legend(loc="upper right")
-        plt.tight_layout()
-        self.save_figure(fig, "decoding_accuracy", subject=subject)
-        plt.close()
-
-    def plot_group_decoding_scores(self, df, sig_clusters=None):
-        fig, ax = plt.subplots(1, figsize=(12, 6))
+        chance_level = 1.0 / self.config.num_class_per_test_cond[self.config.test_condition]
         
-        ax.axhline(y=(1.0/self.config.num_class_per_test_cond[self.config.test_condition]),
-                   color="k", ls="--", label="Chance level")
+        ax.axhline(y=chance_level, color="k", ls="--", label="Chance level")
         ax.axvspan(self.config.stim_onset, self.config.stim_offset, color="gray", alpha=0.15, label="Cue Interval")
 
-        # Checking if df contains frequency band information:
-        if "band" in df.columns:
-            # Plotting separate lines for each frequency band
-            bands = df["band"].unique()
-            for band in bands:
-                band_df = df[df["band"] == band]
-                sns.lineplot(
-                    data=band_df,
-                    x="time",
-                    y="score",
-                    ax=ax,
-                    lw=2,
-                    estimator="mean",
-                    errorbar=("ci", 95),
-                    n_boot=1000,
-                    label=f"{band} ({self.config.tfr_freq_bands[band][0]}-{self.config.tfr_freq_bands[band][1]} Hz)"
-                )
+        subjects = df['subject'].unique()
+        is_single_subject = len(subjects) == 1
+
+        sns.lineplot( # automatically plots a single line if only one subject is provided
+            data=df, 
+            x="time", 
+            y="score", 
+            ax=ax,
+            lw=2, 
+            estimator="mean" if not is_single_subject else None, 
+            errorbar=("ci", 95) if not is_single_subject else None,
+            n_boot=1000 if not is_single_subject else 0,
+            color="C0" if is_single_subject else None,
+            label="Decoding accuracy" if is_single_subject else "Average Decoding accuracy"
+        )
+
+        if is_single_subject:
+            subject_id = subjects[0]
+            # Assumes you have a _subject_label method as seen in your generalization code
+            scope_label = self._subject_label(subject_id)
+            title = f"Decoding Accuracy Over Time ({scope_label})"
+            save_kwargs = {"subject": subject_id}
         else:
-            sns.lineplot(
-                data=df, 
-                x="time", 
-                y="score", 
-                ax=ax,
-                lw=2, 
-                estimator="mean", 
-                errorbar=("ci", 95),
-                n_boot=1000,
-                label="Average accuracy"
-            )
+            title = "Decoding Accuracy Over Time (Group Average)"
+            save_kwargs = {"group_str": "AVG"}
 
         if sig_clusters:
             ymin, ymax = ax.get_ylim()
@@ -138,14 +115,90 @@ class FigureHandler:
                 )
 
         ax.set_title(
-            self.make_full_title(f"Decoding Accuracy Over Time (Group)"),
+            self.make_full_title(title),
             size=12,
             weight=700,
         )
         ax.set_xlabel("Time (s)", size=12)
         ax.set_ylabel("Decoding accuracy", size=12)
-        plt.legend(loc="upper right")
+        
+        # Ensure legend doesn't show duplicate entries
+        handles, labels = ax.get_legend_handles_labels()
+        by_label = dict(zip(labels, handles))
+        ax.legend(by_label.values(), by_label.keys(), loc="upper right")
+        
         plt.tight_layout()
 
-        self.save_figure(fig, "decoding_accuracy", group_str="AVG")
+        self.save_figure(fig, "decoding_accuracy", **save_kwargs)
+        plt.close()
+
+    def plot_generalization_scores(self, df: pd.DataFrame, p_values=None):
+        
+        times = np.sort(df['train_time'].unique())
+        
+        scores_3d = []
+        subjects = df['subject'].unique()
+        for subj in subjects:
+            subj_df = df[df['subject'] == subj]
+            subj_pivot = subj_df.pivot(index="train_time", columns="test_time", values="score")
+            scores_3d.append(subj_pivot.values)
+            
+        scores_3d = np.array(scores_3d)
+        # Average accross subjects (does nothing if just one)
+        scores = np.mean(scores_3d, axis=0)
+
+        stim_onset = self.config.stim_onset
+        stim_offset = self.config.stim_offset
+        chance_level = 1.0 / self.config.num_class_per_test_cond[self.config.test_condition]
+
+        x_ticks_extent = [times[0], times[-1], times[0], times[-1]]
+
+        acc_min, acc_max = np.min(scores), np.max(scores)
+        if self.config.DBG: print(f"Scores min and max: {acc_min}, {acc_max}")
+            
+        max_range = max(np.abs(acc_min - chance_level), np.abs(acc_max - chance_level))
+        clim = (chance_level - max_range, chance_level + max_range)
+
+        fig, ax = plt.subplots(1, figsize=[12, 9])
+        im = ax.imshow(
+            scores,
+            interpolation="lanczos",
+            origin="lower",
+            extent=x_ticks_extent,
+            cmap="RdBu_r",
+            vmin=clim[0],
+            vmax=clim[1]
+        )
+        
+        ax.set_xlabel('Testing time (s)')
+        ax.set_ylabel('Training time (s)')
+
+        # 6. Dynamic Context (Single Subject vs. Group Average)
+        if len(subjects) == 1:
+            subject_id = subjects[0]
+            scope_label = self._subject_label(subject_id)
+            title = f"Temporal Generalization Matrix ({scope_label})"
+            save_kwargs = {"subject": subject_id}
+        else:
+            title = "Temporal Generalization Matrix (Group Average)"
+            save_kwargs = {"group_str": "AVG"}
+
+        ax.set_title(self.make_full_title(title), fontweight="bold")
+
+        ax.axhline(stim_onset, color="k")
+        ax.axvline(stim_onset, color="k")
+        ax.axhline(stim_offset, color="k")
+        ax.axvline(stim_offset, color="k")
+        ax.axline((stim_offset, stim_offset), slope=1, color="k")
+
+        cbar = plt.colorbar(im, ax=ax)
+        cbar.set_label("Decoding accuracy (AUC)")
+
+        if p_values is not None:
+            significant_mask = p_values < .05
+            ax.contour(times, times, significant_mask, colors="black", linewidths=1)
+
+        plt.tight_layout()
+        
+        self.save_figure(fig, "generalization_matrix", facecolor="white", transparent=False, **save_kwargs)
         plt.close()

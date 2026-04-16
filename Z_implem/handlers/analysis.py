@@ -85,19 +85,16 @@ class AnalysisHandler:
             return None
         
     def _save_decoding_results(self, subject_id, results, is_generalizing=False):
-        if is_generalizing:
-            file_path = build_subject_file(self.config.results_path, subject_id, "generalizing_decoding_result.npy", create_dir=True)
-        else:
-            file_path = build_subject_file(self.config.results_path, subject_id, "sliding_decoding_result.npy", create_dir=True)
+        file_name = "generalizing_decoding_result.npy" if is_generalizing else "sliding_decoding_result.npy"
+        file_path = build_subject_file(self.config.results_path, subject_id, file_name, create_dir=True)
         np.save(file=file_path, arr=results)
-
 
     def run_decoding(self, epochs: mne.Epochs, subject_id, is_generalizing=False, use_cache=True) -> pd.DataFrame:
 
         if use_cache:
             results = self._load_decoding_results(subject_id, is_generalizing)
             if results is not None:
-                return results
+                return self._format_results(results, epochs.times, subject_id, is_generalizing)
         multi_class = False if self.config.num_class_per_test_cond[self.config.test_condition] == 2 else True
         
         if self.config.test_type == "TFR":
@@ -153,7 +150,7 @@ class AnalysisHandler:
         self._save_decoding_results(subject_id, scores, is_generalizing)
 
         # TODO: Handle generalization
-        scores_df = self._format_results(scores, epochs.times, subject_id)
+        scores_df = self._format_results(scores, epochs.times, subject_id, is_generalizing)
         
         return scores_df
 
@@ -245,9 +242,7 @@ class AnalysisHandler:
         # Should not arrive here
         raise FileNotFoundError(f"Failed to load sliding estimator for Subject {subject_id}")
         
-
-    def _format_results(self, scores, times, subject_id):
-
+    def _format_results(self, scores: np.ndarray, times: np.ndarray, subject_id: int, is_generalizing=False):
         # TODO: Handle TFR properly!
         # if isinstance(scores, list):
         #     # If scores is a list of arrays (from TFR)
@@ -265,12 +260,25 @@ class AnalysisHandler:
         #         res_dfs.append(df)
         #     res_df = pd.concat(res_dfs, ignore_index=True)
         # else:
-        res_df = pd.DataFrame({
-            "time": times,
-            "score": scores,
-            "subject": subject_id,
-            "condition": self.config.test_condition
-        })
+        if is_generalizing:
+            # Create a 2D grid of train and test times
+            train_times, test_times = np.meshgrid(times, times, indexing='ij')
+            
+            res_df = pd.DataFrame({
+                "train_time": train_times.ravel(),
+                "test_time": test_times.ravel(),
+                "score": scores.ravel(),
+                "subject": subject_id,
+                "condition": self.config.test_condition
+            })
+
+        else:
+            res_df = pd.DataFrame({
+                "time": times,
+                "score": scores,
+                "subject": subject_id,
+                "condition": self.config.test_condition
+            })
 
         return res_df
         

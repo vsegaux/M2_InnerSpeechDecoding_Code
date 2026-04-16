@@ -27,15 +27,29 @@ class ResultsHandler:
         self.fig_handler = FigureHandler(config)
         sns.set_theme(style="ticks")
 
-    def plot_decoding_results(self, subj_df):
-        self.fig_handler.plot_decoding_scores(scores=subj_df["score"],
-                                              subject=subj_df["subject"].iloc[0],
-                                              times=subj_df["time"],
-                                              fig_title_base=f"Decoding Accuracy Over Time (S{subj_df['subject'].iloc[0]})")
-    def plot_group_decoding_results(self, df, sig_clusters=None):
-        self.fig_handler.plot_group_decoding_scores(df, sig_clusters=sig_clusters)
+    def plot_decoding_results(self, subj_df : pd.DataFrame, sig_clusters=None):
+        self.fig_handler.plot_decoding_scores(subj_df, sig_clusters=sig_clusters)
 
-    def get_decoding_time_significant_mask(self, group_df, significance_level=0.05):
+    def plot_generalization_results(self, df : pd.DataFrame, p_values=None):
+        self.fig_handler.plot_generalization_scores(df, p_values=p_values)
+
+    def get_generalization_p_values(self, group_df : pd.DataFrame):        
+        # Reconstruct a 3D array (n_subjects, n_train_times, n_test_times) for stats
+        scores_3d = []
+        for subj in group_df['subject'].unique():
+            subj_df = group_df[group_df['subject'] == subj]
+            subj_pivot = subj_df.pivot(index="train_time", columns="test_time", values="score")
+            scores_3d.append(subj_pivot.values)
+            
+        scores_3d = np.array(scores_3d)
+
+        chance = 1.0 / self.config.num_class_per_test_cond[self.config.test_condition]
+
+        p_values = self.stats(scores_3d - chance)
+
+        return p_values
+
+    def get_decoding_time_significant_mask(self, group_df : pd.DataFrame, significance_level=0.05):
         score_matrix = group_df.pivot(index="subject", columns="time", values="score").values
         times = group_df["time"].unique()
         times.sort()
@@ -53,6 +67,7 @@ class ResultsHandler:
             threshold=t_thresh,
             tail=1, # greater than chance only
             n_jobs=-1,
+            verbose=self.config.DBG
         )
         
         sig_clusters = []
@@ -68,6 +83,24 @@ class ResultsHandler:
                     })
                     
         return times, sig_clusters
+    
+    def stats(self, X):
+        # https://github.com/kingjr/decod_unseen_maintenance/blob/master/notebook/method_statistics.ipynb
+        # """Statistical test applied across subjects"""
+        # check input
+        X = np.array(X)
+        X = X[:, :, None] if X.ndim == 2 else X
+        
+        # stats function report p_value for each cluster
+        T_obs_, clusters, p_values, _ = spatio_temporal_cluster_1samp_test(
+            X, out_type='mask', n_permutations=2**12, n_jobs=4, verbose=False)
+        
+        # format p_values to get same dimensionality as X
+        p_values_ = np.ones_like(X[0]).T
+        for cluster, pval in zip(clusters, p_values):
+            p_values_[cluster.T] = pval
+
+        return np.squeeze(p_values_).T
 
     def vizualize_clusters(self, cluster_stats, epochs):
         F_obs, clusters, p_values, _ = cluster_stats
@@ -544,25 +577,7 @@ class ResultsHandler:
         # )
         self.fig_handler.save_figure(evoked_figure, "sensor_contrib_patterns", group_str="AVERAGE", dpi=200)
         self._save_auxiliary_data(avg_patterns, "sensor_contrib_MNE_patterns", group_str="AVERAGE")
-
-    def stats(self, X):
-        # https://github.com/kingjr/decod_unseen_maintenance/blob/master/notebook/method_statistics.ipynb
-        # """Statistical test applied across subjects"""
-        # check input
-        X = np.array(X)
-        X = X[:, :, None] if X.ndim == 2 else X
-        
-        # stats function report p_value for each cluster
-        T_obs_, clusters, p_values, _ = spatio_temporal_cluster_1samp_test(
-            X, out_type='mask', n_permutations=2**12, n_jobs=4, verbose=False)
-        
-        # format p_values to get same dimensionality as X
-        p_values_ = np.ones_like(X[0]).T
-        for cluster, pval in zip(clusters, p_values):
-            p_values_[cluster.T] = pval
-
-        return np.squeeze(p_values_).T
-    
+   
     def get_rotation_angle_matrix_wrapper(self, patterns, times, subject):
         if isinstance(patterns, list):
             rot_list = []
@@ -627,113 +642,6 @@ class ResultsHandler:
 
         return angle_matrix
 
-    def average_generalization(self, generalization_scores_list, epoch_times):
-
-        chance = 1.0 / self.config.num_class_per_test_cond[self.config.test_condition]
-        p_values = self.stats(np.array(generalization_scores_list) - chance)
-
-        x_ticks_extent = epoch_times[[0, -1, 0, -1]]
-
-        time_gen_avg_scores = np.mean(generalization_scores_list, axis=0)
-
-        acc_min, acc_max = np.min(time_gen_avg_scores), np.max(time_gen_avg_scores)
-        if self.config.DBG: print("Scores min and max:", acc_min, acc_max)
-        max_range = max(np.abs(acc_min - chance), np.abs(acc_max - chance))
-        
-        clim = (chance - max_range, chance + max_range)
-
-        # Plot mean effect size, and cluster corrected significant time points
-        fig, ax = plt.subplots(1, figsize=[12, 9])
-        im = ax.imshow(
-            time_gen_avg_scores,
-            interpolation="lanczos",
-            origin="lower",
-            extent=x_ticks_extent,
-            cmap="RdBu_r",
-            vmin=clim[0],
-            vmax=clim[1]
-        )
-        ax.set_xlabel('Test time')
-        ax.set_ylabel('Train time')
-        ax.set_title(self.fig_handler.make_full_title("Temporal Generalization Matrix (Group Average)"))
-        # ax.set_xticks([])
-        cbar = plt.colorbar(im, ax=ax)
-        cbar.set_label("Decoding accuracy (AUC)")
-
-        significant_mask = p_values < .05
-        ax.contour(epoch_times, epoch_times, significant_mask)
-
-        plt.tight_layout()
-        self.fig_handler.save_figure(fig, "GROUP_generalization_matrix_with_p_value", dpi=200, facecolor="white", transparent=False, close_after=False)
-
-    def plot_TGM(self, subject, time_gen_avg_scores, epochs: mne.Epochs = None, group_str=None, train_cond = "", test_cond = ""):
-
-        stim_onset = self.config.stim_onset
-        stim_offset = self.config.stim_offset
-        chance_level = 1.0 / self.config.num_class_per_test_cond[self.config.test_condition]
-
-        smoothing_factor = 2
-        # Arbitrary setting for now
-        acc_threshold = chance_level + 0.2
-
-        if smoothing_factor is not None:
-
-            # applying uniform filter for smoothing
-            # time_gen_avg_scores = uniform_filter(time_gen_avg_scores, size=smoothing_factor)
-            
-            # applying Gaussian filter for smoothing
-            time_gen_avg_scores = gaussian_filter(time_gen_avg_scores, sigma=smoothing_factor)
-            
-            
-        # plotting the full (temporal generalisation) matrix
-        fig, ax = plt.subplots(1, figsize=[12, 9])
-
-        acc_min, acc_max = np.min(time_gen_avg_scores), np.max(time_gen_avg_scores)
-        if self.config.DBG: print("Scores min and max:", acc_min, acc_max)
-        max_range = max(np.abs(acc_min - chance_level), np.abs(acc_max - chance_level))
-        
-        clim = (chance_level - max_range, chance_level + max_range)
-
-        x_ticks_extent = epochs.times[[0, -1, 0, -1]]
-
-        # showing the matrix
-        im = ax.imshow(
-            time_gen_avg_scores,
-            interpolation="lanczos",
-            origin="lower",
-            extent=x_ticks_extent,
-            cmap="RdBu_r",
-            vmin=clim[0],
-            vmax=clim[1]
-            )
-        
-
-        ax.set_xlabel(f"{test_cond} Testing time (s)")
-        ax.set_ylabel(f"{train_cond} Training time (s)")
-
-        scope_label = group_str if group_str is not None else self._subject_label(subject)
-        ax.set_title(self.fig_handler.make_full_title(f"Temporal Generalization Matrix ({scope_label})"), fontweight="bold")
-        ax.axhline(stim_onset, color="k")
-        ax.axvline(stim_onset, color="k")
-        ax.axhline(stim_offset, color="k")
-        ax.axvline(stim_offset, color="k")
-
-        # Showing diagonal
-        ax.axline((stim_offset, stim_offset), slope=1, color="k")
-
-        cbar = plt.colorbar(im, ax=ax)
-        cbar.set_label("Decoding accuracy (AUC)")
-
-
-        if acc_threshold is not None:
-            significant_mask = time_gen_avg_scores > acc_threshold
-            ax.contour(epochs.times, epochs.times, significant_mask)
-        
-        # polishing the layout
-        plt.tight_layout()
-        self.fig_handler.save_figure(fig, "generalization_matrix", subject=subject, group_str=group_str, dpi=200, facecolor="white", transparent=False)
-
-
     def save_sensor_contrib_fig(self, scores, epochs, subject):
         evoked_scores = mne.EvokedArray(
             np.transpose(scores),
@@ -779,18 +687,6 @@ class ResultsHandler:
         )
 
         self.fig_handler.save_figure(fig, "sensors_contribution_to_decoding_norm", subject=subject, dpi=200, facecolor="white", transparent=False)
-
-
-    def get_model_predictions_wrapper(self, fitted_time_decoder, epochs, subject, force_recompute=False):
-        if isinstance(fitted_time_decoder, list) and isinstance(epochs, list):
-            results = []
-            for i, (model, ep) in enumerate(zip(fitted_time_decoder, epochs)):
-                band_name = list(self.config.tfr_freq_bands.keys())[i]
-                p = self.get_model_predictions(model, ep, subject, force_recompute=force_recompute, band_name=band_name)
-                results.append(p)
-            return results
-        else:
-            return self.get_model_predictions(fitted_time_decoder, epochs, subject, force_recompute=force_recompute)
 
     def get_model_predictions(self, fitted_time_decoder : SlidingEstimator, epochs, subject, force_recompute=False, band_name=None):
         file_stem = f"prediction_all_epochs"
@@ -855,165 +751,3 @@ class ResultsHandler:
         self._save_auxiliary_data(y_pred_all, file_stem, subject=subject)
 
         return y_pred_all
-    
-
-    def results_to_csv(self, results, epochs, subject_id):
-        # results: (n_epochs, n_times)
-        y_corr = LabelEncoder().fit_transform(epochs.events[:,-1])
-        scores = []
-        full_epo_res = []
-        for t in range(len(epochs.times)):
-            y_pred = results[:, t]
-            acc = np.count_nonzero(y_pred == y_corr) / len(y_corr)
-            scores.append(acc)
-            epo_res_df_single = pd.DataFrame({
-                "prediction": y_pred,
-                "target": y_corr,
-                "time": t
-            })
-            full_epo_res.append(epo_res_df_single)
-        res_df = pd.DataFrame({
-            "time": epochs.times,
-            "score": scores,
-            "subject": subject_id,
-            "condition": self.config.test_condition,
-        })
-        epo_res_df = pd.concat(full_epo_res, ignore_index=True)
-
-        file_name = build_subject_file(self.config.results_path, int(subject_id), f"_eval_results.csv", create_dir=True)
-        res_df.to_csv(file_name, index=False)
-        file_name = build_subject_file(self.config.results_path, int(subject_id), f"_per_epoch_results.csv", create_dir=True)
-        epo_res_df.to_csv(file_name, index=False)
-
-        return res_df
-
-    def evaluate_results(self, results_df):
-        self.plot_group_results(results_df)
-        metrics = self.compute_metrics(results_df)
-
-        if self.config.test_type == "TIME":
-            print(f"AUC_above: {metrics['AUC_above']:.3f} | Max Accuracy: {metrics['max_acc']:.2f}") 
-        # else: # TFR
-        #     for band_name, (f_min, f_max) in self.config.tfr_freq_bands.items():
-        #         print(f"{band_name} | AUC_above: {metrics[f'{band_name}_AUC_above']:.3f} | Max Accuracy: {metrics[f'{band_name}_max_acc']:.2f}") 
-
-        # converting from dict to dataframe:
-        metrics_df = pd.DataFrame([metrics])
-        file_name = build_group_file(self.config.results_path, f"group_eval_metrics.csv", create_dir=True)
-        metrics_df.to_csv(file_name, index=False)
-
-        # fetching per-subject results
-        all_epo_dfs = []
-        for subject_id in self.config.subjects:
-            file_name = build_subject_file(self.config.results_path, int(subject_id), f"_per_epoch_results.csv", create_dir=True)
-            epo_res_df = pd.read_csv(file_name) # concatenation of the following (prediction and target as many as there was epochs):
-            epo_res_df['subject'] = subject_id # Track which subject is which
-            all_epo_dfs.append(epo_res_df)
-            # pd.DataFrame({
-            #     "prediction": y_pred,
-            #     "target": y_corr,
-            #     "time": t
-            # })
-
-            # self.plot_confusion_matrix(epo_res_df, subject_id, str_suffix="action_window",
-            #                                         time_window=(self.config.stim_offset, self.config.t_end))
-            # self.plot_confusion_matrix(epo_res_df, subject_id, str_suffix="baseline",
-            #                                           time_window=(self.config.t_start, self.config.stim_onset))
-
-        group_epo_df = pd.concat(all_epo_dfs, ignore_index=True)
-
-        action_window = (self.config.stim_offset, self.config.t_end)
-
-        # if "band" in group_epo_df.columns:
-        #     # TFR
-        #     unique_bands = group_epo_df["band"].unique()
-        #     for band in unique_bands:                
-        #         band_subset = group_epo_df[group_epo_df["band"] == band]
-                
-        #         self.plot_group_prediction_distribution(
-        #             band_subset, 
-        #             time_window=action_window, 
-        #             str_suffix=f"_{band}"
-        #         )
-                
-        #         self.plot_confusion_matrix(
-        #             band_subset, 
-        #             subject_id="GROUP", 
-        #             str_suffix=f"_{band}", 
-        #             time_window=action_window
-        #         )
-        # else:
-        # TIME
-        self.plot_group_prediction_distribution(group_epo_df, time_window=action_window)
-        self.plot_confusion_matrix(group_epo_df, subject_id="GROUP", str_suffix="", time_window=action_window)
-
-        return 
-    
-    def plot_confusion_matrix(self, epo_res_df, subject_id=None, str_suffix="", time_window=None):
-        df = epo_res_df.copy()
-        
-        if time_window is not None:
-            df = df[(df['time'] >= time_window[0]) & (df['time'] <= time_window[1])]
-
-        y_true = df['target']
-        y_pred = df['prediction']
-        
-        labels = ["up", "down", "right", "left"]
-        cm = confusion_matrix(y_true, y_pred, labels=range(len(labels)))
-        
-        # Normalize by row (true class) to show percentages
-        cm_perc = cm.astype('float') / cm.sum(axis=1)[:, np.newaxis]
-
-        fig, ax = plt.subplots(figsize=(8, 6))
-        sns.heatmap(cm_perc, annot=True, fmt='.2f', cmap='Blues', 
-                    xticklabels=labels, yticklabels=labels, ax=ax)
-        
-        ax.set_title(f"Confusion Matrix - Subject {subject_id}\n(Window: {time_window if time_window else 'Full'})")
-        ax.set_xlabel('Predicted Label')
-        ax.set_ylabel('True Label')
-        
-        save_path = self.fig_handler.save_figure(fig, f"confusion_matrix_{str_suffix}", subject=subject_id)
-        return cm
-
-    def plot_group_prediction_distribution(self, group_epo_df, str_suffix="", time_window=None):
-        if time_window is not None:
-            df = group_epo_df[(group_epo_df['time'] >= time_window[0]) & (group_epo_df['time'] <= time_window[1])]
-        labels = ["up", "down", "right", "left"]
-        
-        group_counts = df.groupby(['target', 'prediction']).size().reset_index(name='counts')
-        group_counts['percentage'] = group_counts.groupby('target')['counts'].transform(lambda x: x / x.sum() * 100)
-        group_counts['True Condition'] = group_counts['target'].map(lambda x: labels[int(x)])
-        group_counts['Predicted Class'] = group_counts['prediction'].map(lambda x: labels[int(x)])
-
-        fig, ax = plt.subplots(figsize=(12, 7))
-        sns.barplot(
-            data=group_counts,
-            x='True Condition',
-            y='percentage',
-            hue='Predicted Class',
-            hue_order=labels,
-            palette="viridis",
-            alpha=0.8,
-            ax=ax
-        )
-
-        for i, bar in enumerate(ax.patches):
-            # Seaborn draws all 'Up' predictions, then all 'Down' predictions, etc.
-            # Predicted Class index is i // 4, True Condition index is i % 4
-            pred_idx = i // 4 
-            true_idx = i % 4
-            
-            if pred_idx == true_idx:
-                bar.set_edgecolor('black')
-                bar.set_linewidth(3)
-                bar.set_hatch('///')
-                bar.set_alpha(1.0)
-
-        ax.axhline(25, ls='--', color='gray', alpha=0.5, label='Chance (25%)')
-        ax.set_title("Group Prediction Profile (All Subjects Aggregated)", fontsize=14, fontweight='bold')
-        ax.set_ylabel("Percentage of Total Time Points (%)")
-        ax.set_ylim(0, 100) # Full scale
-        plt.legend(title="Model Predicted as...", loc='upper right')
-        plt.tight_layout()
-
-        self.fig_handler.save_figure(fig, f"group_prediction_profile_highlighted_{str_suffix}", group_str="AVERAGE")
