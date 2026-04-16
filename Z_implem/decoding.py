@@ -45,9 +45,8 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Configuration loop")):
         if len(all_subj_data) == len(cfg.subjects):
             # Decoding
             trial_df = pd.concat(all_subj_data, ignore_index=True)
-            results_class.plot_group_decoding_results(trial_df)
-            metrics = results_class.compute_metrics(trial_df)
-            summary_df = pd.DataFrame([metrics])
+            times, sig_clusters = results_class.get_decoding_time_significant_mask(trial_df)
+            results_class.plot_group_decoding_results(trial_df, sig_clusters=sig_clusters)
 
             # Generalization
             # results_class.average_generalization(all_generalization_scores, times)

@@ -13,7 +13,7 @@ from mne.stats import spatio_temporal_cluster_1samp_test
 from scipy.spatial.distance import cosine
 from mne.decoding import SlidingEstimator
 import pandas as pd
-
+import scipy.stats
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 from mne.viz import plot_compare_evokeds
 
@@ -32,8 +32,42 @@ class ResultsHandler:
                                               subject=subj_df["subject"].iloc[0],
                                               times=subj_df["time"],
                                               fig_title_base=f"Decoding Accuracy Over Time (S{subj_df['subject'].iloc[0]})")
-    def plot_group_decoding_results(self, df):
-        self.fig_handler.plot_group_decoding_scores(df)
+    def plot_group_decoding_results(self, df, sig_clusters=None):
+        self.fig_handler.plot_group_decoding_scores(df, sig_clusters=sig_clusters)
+
+    def get_decoding_time_significant_mask(self, group_df, significance_level=0.05):
+        score_matrix = group_df.pivot(index="subject", columns="time", values="score").values
+        times = group_df["time"].unique()
+        times.sort()
+        
+        chance_level = 1.0 / self.config.num_class_per_test_cond[self.config.test_condition]
+        
+        X = score_matrix - chance_level
+        
+        cluster_forming_p_threshold = 0.05 # TODO: change that?
+        degrees_of_freedom = X.shape[0] - 1
+        t_thresh = scipy.stats.t.ppf(1 - cluster_forming_p_threshold, df=degrees_of_freedom)
+        t_obs, clusters, cluster_p_values, H0 = mne.stats.permutation_cluster_1samp_test(
+            X, 
+            n_permutations=1000,
+            threshold=t_thresh,
+            tail=1, # greater than chance only
+            n_jobs=-1,
+        )
+        
+        sig_clusters = []
+        if clusters is not None:
+            # 'clusters' is a list of tuples containing arrays of indices
+            for c, p_val in zip(clusters, cluster_p_values):
+                if p_val < significance_level:
+                    idx = c[0] # Get the time indices for this cluster
+                    sig_clusters.append({
+                        'start': times[idx[0]],
+                        'end': times[idx[-1]],
+                        'p_val': p_val
+                    })
+                    
+        return times, sig_clusters
 
     def vizualize_clusters(self, cluster_stats, epochs):
         F_obs, clusters, p_values, _ = cluster_stats

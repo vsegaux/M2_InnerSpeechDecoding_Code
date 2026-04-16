@@ -76,7 +76,7 @@ class FigureHandler:
         self.save_figure(fig, "decoding_accuracy", subject=subject)
         plt.close()
 
-    def plot_group_decoding_scores(self, df):
+    def plot_group_decoding_scores(self, df, sig_clusters=None):
         fig, ax = plt.subplots(1, figsize=(12, 6))
         
         ax.axhline(y=(1.0/self.config.num_class_per_test_cond[self.config.test_condition]),
@@ -112,6 +112,30 @@ class FigureHandler:
                 n_boot=1000,
                 label="Average accuracy"
             )
+
+        if sig_clusters:
+            ymin, ymax = ax.get_ylim()
+            
+            line_y = ymin + 0.05 * (ymax - ymin)  # 5% up from the bottom
+            text_y = ymin + 0.08 * (ymax - ymin)  # Above the line
+            
+            for i, cluster in enumerate(sig_clusters):
+                ax.plot(
+                    [cluster['start'], cluster['end']], [line_y, line_y], 
+                    color="k", lw=3.5, solid_capstyle='round',
+                    label="Significant cluster" if i == 0 else "" # Labeling only the first cluster
+                )
+                
+                p_str = "p < 0.001" if cluster['p_val'] < 0.001 else f"p = {cluster['p_val']:.3f}"
+                
+                mid_time = (cluster['start'] + cluster['end']) / 2.0
+                pos_mult = 0.02 if i % 2 == 0 else -0.02
+                ax.text(
+                    mid_time, text_y + pos_mult * (ymax - ymin),
+                    p_str, 
+                    ha='center', va='bottom', 
+                    fontsize=10, weight='bold', color="k"
+                )
 
         ax.set_title(
             self.make_full_title(f"Decoding Accuracy Over Time (Group)"),
