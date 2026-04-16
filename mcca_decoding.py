@@ -2,6 +2,7 @@ import numpy as np
 import argparse
 import mne
 import pandas as pd
+from sklearn.model_selection import StratifiedKFold
 
 from script_handlers.config_handler import Configuration
 from script_handlers.data_handler import EEGDataLoader
@@ -91,7 +92,7 @@ def apply_mcca_and_decode(cfg : Configuration, n_components: int = 10):
     data_loader = EEGDataLoader(cfg)
     analysis_handler = AnalysisHandler(cfg)
 
-    mcca_handler = MCCATransformer(n_components_pca=50, n_components_mcca=10, r=0, nested_cv=True)
+    # mcca_handler = MCCATransformer(n_components_pca=50, n_components_mcca=10, r=0, nested_cv=False)
 
     all_epochs_orig = []
     X_list = []
@@ -123,30 +124,64 @@ def apply_mcca_and_decode(cfg : Configuration, n_components: int = 10):
     # X_aligned_list = aligner.transform(X_list)
 
     # print(f"Fitting MCCA...")
-    mcca_handler.fit(X_list, y_list)
-    with open(f"{cfg.results_path}/{cfg.test_type}_mcca_transformer.pkl", 'wb') as f:
-            pickle.dump(mcca_handler, f)
+    # Fitting on all subjects is wrong
+    # mcca_handler.fit(X_list, y_list)
+    # with open(f"{cfg.results_path}/{cfg.test_type}_mcca_transformer.pkl", 'wb') as f:
+    #         pickle.dump(mcca_handler, f)
 
-    X_aligned_list = []
-    for i in range(len(X_list)):
-        # transform_trials returns (n_trials, n_times, n_components)
-        X_mcca = mcca_handler.MCCA.transform_trials(X_list[i], subject=i)
-        X_aligned_list.append(X_mcca)
+    # X_aligned_list = []
+    # for i in range(len(X_list)):
+    #     # transform_trials returns (n_trials, n_times, n_components)
+    #     X_mcca = mcca_handler.MCCA.transform_trials(X_list[i], subject=i)
+    #     X_aligned_list.append(X_mcca)
 
-    print(f"Transformed data shape: {X_aligned_list[0].shape}")
+    # print(f"Transformed data shape: {X_aligned_list[0].shape}")
     
     print("Repackaging into MNE Epochs...")
     
     aligned_epochs_list = []
     all_subj_scores = []
     
-    for i, X_aligned in enumerate(X_aligned_list):
-        subj_id = cfg.subjects[i]
-        orig_epochs = all_epochs_orig[i]
-        
-        # Transpose back from (n_trials, n_times, n_components) to (n_trials, n_components, n_times)
-        X_mne = np.transpose(X_aligned, (0, 2, 1))
+    for target_idx, subj_id in enumerate(cfg.subjects):
 
+        X_target = X_list[target_idx]
+        y_target = y_list[target_idx]
+
+        leave_one_out_indices = [i for i in range(len(X_list)) if i != target_idx]
+        X_group = [X_list[i] for i in leave_one_out_indices]
+        y_group = [y_list[i] for i in leave_one_out_indices]
+
+        print(f"Fitting on all but subject {target_idx}")
+        transformer = MCCATransformer(n_components_pca=50, n_components_mcca=n_components, r=0, nested_cv=True)
+        transformer.fit(X_group, y_group)
+
+        print(f"Aligning subject {target_idx}")
+        X_target_aligned_2d, y_target_aligned = transformer.fit_transform_online(X_target, y_target)
+        # X_target_aligned_2d : (trials, samples * CCs)
+
+        # x_aligned was shuffled inside the transformer, trying to reverse that
+        cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=0)
+        test_indices = np.concatenate([test for train, test in cv.split(X_target, y_target)])
+        reverse_sort = np.argsort(test_indices)
+        X_target_aligned_2d = X_target_aligned_2d[reverse_sort]
+
+        subj_id = cfg.subjects[target_idx]
+        orig_epochs = all_epochs_orig[target_idx]
+        # also reordering the events chronologically
+        orig_events = orig_epochs.events.copy()
+        chrono_sort = np.argsort(orig_events[:, 0])
+
+        X_target_aligned_2d = X_target_aligned_2d[chrono_sort]
+        events_mne = orig_events[chrono_sort]
+
+        n_trials = X_target_aligned_2d.shape[0]
+        n_times = X_target.shape[1]
+
+        X_target_3d = X_target_aligned_2d.reshape(n_trials, n_times, n_components)
+        X_mne = np.transpose(X_target_3d, (0, 2, 1))
+
+        # # Transpose back from (n_trials, n_times, n_components) to (n_trials, n_components, n_times)
+        # X_mne = np.transpose(X_aligned, (0, 2, 1))
         
         # Constructing 'eeg' channels for MNE
         ch_names = [f'CCA_{j+1:02d}' for j in range(n_components)]
@@ -157,14 +192,14 @@ def apply_mcca_and_decode(cfg : Configuration, n_components: int = 10):
         aligned_epochs = mne.EpochsArray(
             data=X_mne, 
             info=info, 
-            events=orig_epochs.events, 
+            events=events_mne, 
             event_id=orig_epochs.event_id,
             tmin=orig_epochs.tmin,
             verbose=False
         )
         aligned_epochs_list.append(aligned_epochs)
 
-        method = "logistic" # HeteroRC logistic
+        method = "HeteroRC" # HeteroRC logistic
         
         scores = decode_from_epochs(aligned_epochs, subj_id, analysis_handler, method=method)
         times = aligned_epochs.times

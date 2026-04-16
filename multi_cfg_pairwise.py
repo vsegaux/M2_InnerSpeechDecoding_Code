@@ -11,7 +11,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
 
-RES_PREFIX = "./results/A_PAIRWISE/LC1HC40NOTCHDS4ICANEMG/"
+RES_PREFIX = "./results/A_PAIRWISE_AVG64/LC1HC40NOTCHDS4ICANEMG/"
 
 def plt_corr_over_time(corr_in_time, times):
     fig, ax = plt.subplots(1, figsize=(12, 6))
@@ -228,54 +228,57 @@ for idx, cfg in enumerate(configs):
         print(f"[WARN] Validation issue for config #{idx}: {e}")
 
 # only diff in config is the test condition, to go through all the possible pairs, in inner and pronounced speech.
-# pair_dict = {}
-# times = None
-# for run_idx, cfg in enumerate(tqdm(configs, desc="Decoding from various configurations")):
-#     tqdm.write(f"Processing for {cfg.test_condition} ...")
+pair_dict = {}
+times = None
+for run_idx, cfg in enumerate(tqdm(configs, desc="Decoding from various configurations")):
+    tqdm.write(f"Processing for {cfg.test_condition} ...")
 
-#     data_loader = EEGDataLoader(cfg)
-#     analysis_class = AnalysisHandler(cfg)
-#     results_class = ResultsHandler(cfg)
+    data_loader = EEGDataLoader(cfg)
+    analysis_class = AnalysisHandler(cfg)
+    results_class = ResultsHandler(cfg)
 
-#     all_subj_data = []
-#     for subject in tqdm(cfg.subjects, desc=f"Subject processing", leave=False):
-#         subj_mean_score = analysis_class.load_decoding_results(subject)
-#         if subj_mean_score is None:
-#             epochs = data_loader.load_subject_epochs(subject, force_compute=True)
-#             subj_mean_score = analysis_class.run_decoding(epochs, subject)
-#             times = None if epochs is None else (epochs[0].times if isinstance(epochs, list) else epochs.times)
-#             subj_df = analysis_class.format_results(subj_mean_score, times, subject)
-#             all_subj_data.append(subj_df)
+    all_subj_data = []
+    for subject in tqdm(cfg.subjects, desc=f"Subject processing", leave=False):
+        subj_mean_score = analysis_class.load_decoding_results(subject)
+        if subj_mean_score is None:
+            epochs = data_loader.load_subject_epochs(subject, force_compute=True)
+            subj_mean_score = analysis_class.run_decoding(epochs, subject)
+            times = None if epochs is None else (epochs[0].times if isinstance(epochs, list) else epochs.times)
+            subj_df = analysis_class.format_results(subj_mean_score, times, subject)
+            all_subj_data.append(subj_df)
 
-#             del epochs
-#             gc.collect()
-#         else:
-#             if times is None:
-#                 epochs = data_loader.load_subject_epochs(subject, force_compute=True)
-#                 times = epochs.times
-#             subj_df = analysis_class.format_results(subj_mean_score, times, subject)
-#             all_subj_data.append(subj_df)
+            del epochs
+            gc.collect()
+        else:
+            if times is None:
+                epochs = data_loader.load_subject_epochs(subject, force_compute=True)
+                times = epochs.times
+            subj_df = analysis_class.format_results(subj_mean_score, times, subject)
+            all_subj_data.append(subj_df)
 
-#         if len(all_subj_data) == 10:
-#             cur_pair_df = pd.concat(all_subj_data, ignore_index=True)
-#             results_class.plot_group_results(cur_pair_df)
-#             # metrics = results_class.compute_metrics(cur_pair_df)
-#             pair_dict[f"{cfg.test_condition}"] = cur_pair_df
-#             # cur_pair_df => (time, score, subject, condition)
-#     del all_subj_data
-#     del data_loader
-#     del analysis_class
-#     del results_class
-#     gc.collect()
+        if len(all_subj_data) == 10:
+            cur_pair_df = pd.concat(all_subj_data, ignore_index=True)
+            results_class.plot_group_results(cur_pair_df)
+            # metrics = results_class.compute_metrics(cur_pair_df)
+            pair_dict[f"{cfg.test_condition}"] = cur_pair_df
+            # cur_pair_df => (time, score, subject, condition)
+    del all_subj_data
+    del data_loader
+    del analysis_class
+    del results_class
+    gc.collect()
 
 
 import pickle 
 
-# with open(f"{RES_PREFIX}{configs[-1].test_type}_pair_dict.pkl", 'wb') as f:
-#     pickle.dump(pair_dict, f)
+with open(f"{RES_PREFIX}{configs[-1].test_type}_pair_dict.pkl", 'wb') as f:
+    pickle.dump(pair_dict, f)
+loaded_dict = pair_dict
         
-with open(f"{RES_PREFIX}{configs[-1].test_type}_pair_dict.pkl", 'rb') as f:
-    loaded_dict = pickle.load(f)
+# with open(f"{RES_PREFIX}{configs[-1].test_type}_pair_dict.pkl", 'rb') as f:
+#     loaded_dict = pickle.load(f)
+
+
 # pair dict contains a DF for each test condition:
 # pair_dict["PUD"] -> (time, score, subject, "PUD")
 # https://github.com/siyingxie/VCR_infant
@@ -410,12 +413,13 @@ def correlate_decoding_pairs(loaded_dict, times):
     
     return corr_in_time, pval_in_time, times
 
-# rsa_res_mat, rsa_pval_mat, times = compute_rsa_matrices(loaded_dict)
-# with open(f"{RES_PREFIX}{configs[-1].test_type}_rsa_results.pkl", 'wb') as f:
-#     pickle.dump((rsa_res_mat, rsa_pval_mat, times), f)
+print("Computing RSA matrices...")
+rsa_res_mat, rsa_pval_mat, times = compute_rsa_matrices(loaded_dict)
+with open(f"{RES_PREFIX}{configs[-1].test_type}_rsa_results.pkl", 'wb') as f:
+    pickle.dump((rsa_res_mat, rsa_pval_mat, times), f)
 
-with open(f"{RES_PREFIX}{configs[-1].test_type}_rsa_results.pkl", 'rb') as f:
-    rsa_res_mat, rsa_pval_mat, times = pickle.load(f)
+# with open(f"{RES_PREFIX}{configs[-1].test_type}_rsa_results.pkl", 'rb') as f:
+#     rsa_res_mat, rsa_pval_mat, times = pickle.load(f)
 
 # results_class = ResultsHandler(configs[-1])
 
@@ -431,9 +435,9 @@ print("Plotting decoding pairs...")
 plt_decoding_pairs(loaded_dict, times, configs[-1], "P")
 plt_decoding_pairs(loaded_dict, times, configs[-1], "I")
 
-# corr_in_time, pval_in_time, times = correlate_decoding_pairs(loaded_dict, times)
+corr_in_time, pval_in_time, times = correlate_decoding_pairs(loaded_dict, times)
 
-# plt_corr_over_time(corr_in_time, times)
+plt_corr_over_time(corr_in_time, times)
 
 
 
