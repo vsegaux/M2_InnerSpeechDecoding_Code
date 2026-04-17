@@ -33,6 +33,49 @@ class ResultsHandler:
     def plot_generalization_results(self, df : pd.DataFrame, p_values=None):
         self.fig_handler.plot_generalization_scores(df, p_values=p_values)
 
+    def plot_MNE_patterns(self, patterns, epochs, subject):
+        #     Patterns shape can be:
+        #         - (n_channels, n_times) for TIME, 2-class
+        #         - (n_conditions, n_channels, n_times) for TIME, multi-class
+        #         - (n_channels, n_freqs, n_times) for TFR, 2-class
+        #         - (n_conditions, n_channels, n_freqs, n_times) for TFR, multi-class
+        
+        # Standardize the shape to always iterate over a conditions dimension
+        if self.config.num_class_per_test_cond[self.config.test_condition] == 2:
+            patterns_iter = patterns[np.newaxis, ...]
+            condition_names = [self.config.test_condition]
+        else:
+            patterns_iter = patterns
+            le = LabelEncoder()
+            events_ = le.fit_transform(epochs.events[:, -1])
+            inv_event_id = {v: k for k, v in epochs.event_id.items()}
+            condition_names = [inv_event_id[code] for code in le.classes_]
+
+        tmax = epochs.times[-1]
+        # TODO: change this to display for significant decoding times
+        if tmax > 0:
+            plot_times = np.arange(0, tmax, 0.200)
+        else:
+            plot_times = "auto"
+
+        joint_kwargs = dict(
+            ts_args=dict(time_unit="s"), 
+            topomap_args=dict(nrows=2, time_unit="s", size=4.0)
+        )
+
+        for idx, condition_data in enumerate(patterns_iter):
+            cond_name = condition_names[idx]
+            
+            if condition_data.ndim == 3: # TFR
+                # TODO: display for each freq band, ideally on the same plot
+                if self.config.DBG: print(f"Averaging across frequencies for plot: {cond_name}")
+                condition_data = np.mean(condition_data, axis=1)
+
+            with mne.use_log_level('WARNING'):
+                mne_obj = mne.EvokedArray(condition_data, epochs.info, tmin=epochs.times[0])
+
+            self.fig_handler.plot_MNE_patterns(mne_obj, plot_times, joint_kwargs, subject)
+
     def get_generalization_p_values(self, group_df : pd.DataFrame):        
         # Reconstruct a 3D array (n_subjects, n_train_times, n_test_times) for stats
         scores_3d = []
@@ -369,143 +412,41 @@ class ResultsHandler:
 
         return metrics
 
-    def get_sensor_contrib_wrapper(self, fitted_time_decoder, epochs, subject, force_recompute=False):
-        if isinstance(fitted_time_decoder, list) and isinstance(epochs, list):
-            patterns_list = []
-            for i, (model, ep) in enumerate(zip(fitted_time_decoder, epochs)):
-                band_name = list(self.config.tfr_freq_bands.keys())[i]
-                p = self.get_sensor_contrib(model, ep, subject, force_recompute=force_recompute, band_name=band_name)
-                patterns_list.append(p)
-            return patterns_list
-        else:
-            return self.get_sensor_contrib(fitted_time_decoder, epochs, subject, force_recompute=force_recompute)
-
-    def get_sensor_contrib(self, fitted_time_decoder : SlidingEstimator, epochs, subject, force_recompute=False, band_name=None):
-        
+    def get_MNE_patterns(self, fitted_time_decoder : SlidingEstimator, epochs, subject, force_recompute=False):
+        # https://mne.tools/stable/auto_tutorials/machine-learning/50_decoding.html
         if not force_recompute:
             try:
                 if self.config.DBG: print(f"\nTrying to load existing sensor contribution patterns for Subject {subject}...")
-                return self._load_sensor_contrib_MNE(subject, band_name)
+                return self._load_auxiliary_data(f"MNE_patterns", subject=subject)
             except FileNotFoundError:
                 if self.config.DBG: print(f"No existing sensor contribution patterns found for Subject {subject}. Computing new ones...")
 
-        # https://mne.tools/stable/auto_tutorials/machine-learning/50_decoding.html
-        multi_class = False if self.config.num_class_per_test_cond[self.config.test_condition] == 2 else True
+        # may have 128*2 rows because of Hilbert transform (real:imaginary)
+        # handle vectorizer correcly
+        patterns = get_coef(fitted_time_decoder, "patterns_", inverse_transform=True)
 
-        if self.config.classifier_type.lower() in ["cnn", "mlp"]: # TODO !! Adapt to 4D, single epochs data!!
-            # # Non-linera model used, computing patterns using Shapley Values based on
-            # # https://braindecode.org/1.3/auto_examples/advanced_training/plot_temporal_generalization.html
-            patterns = []
-        else:
-            # may have 128*2 rows because of Hilbert transform (real:imaginary)
-            # handle vectorizer correcly
-            patterns = get_coef(fitted_time_decoder, "patterns_", inverse_transform=True)
+        n_conditions = len(np.unique(epochs.events[:, -1]))
         
-        print(f"Final patterns shape: {patterns.shape}")
+        if self.config.DBG: print(f"Obtained patterns shape: {patterns.shape}")
         # TIME data: pattern shape (n_conditions, n_channels, n_times)
         # TIME data with 2 conditions: (n_channels, n_times)
         # TFR data: pattern shape (n_freqs, n_channels, n_conditions, n_times)
         # TFR data with 2 conditions: pattern shape (n_channels, n_freqs, n_times)
-        is_tfr = len(patterns.shape) == 4
-        if is_tfr and patterns.shape[2] == len(np.unique(epochs.events[:, -1])):
+        if (self.config.test_type == "TFR") and patterns.shape[2] == n_conditions:
             patterns = np.transpose(patterns, (2, 1, 0, 3))
-
-        if (len(patterns.shape) == 3) and patterns.shape[0] != len(np.unique(epochs.events[:, -1])):
-            # Transpose for TFR data with 2 conditions (n_freqs != uniques events)
-            # expecting (n_channels, n_freqs, n_times), should already be fine
-            is_tfr = True
-        
-        print(f"Transposed patterns shape: {patterns.shape}")
+            if self.config.DBG: print(f"Transposed TFR patterns shape: {patterns.shape}")
 
         n_expected_chans = epochs.info['nchan']
         current_chans = patterns.shape[1] if len(patterns.shape) > 2 else patterns.shape[0]
         if current_chans == 2 * n_expected_chans:
-            print("Recovering envelop from real+imaginary data")
+            if self.config.DBG: print("Recovering envelop from real+imaginary data")
             real_part = patterns[:, :n_expected_chans, ...] if len(patterns.shape) > 2 else patterns[:n_expected_chans, ...]
             imag_part = patterns[:, n_expected_chans:, ...] if len(patterns.shape) > 2 else patterns[n_expected_chans:, ...]
             patterns = np.sqrt(real_part**2 + imag_part**2) # still in sensor space
-
-        if multi_class:
-            classes = [0, 1, 2, 3]
-            events_ = LabelEncoder().fit_transform(epochs.events[:,-1])
-            classe_label = ["up", "down", "right", "left"]
-
-            for condition_idx, condition_label in enumerate(classes):
-                condition_data = patterns[condition_idx] # (n_chans, n_times) OR (n_chans, n_freqs, n_times)
-                title_str = f"Sensor patterns: Condition {classe_label[condition_label]}"
-
-                if is_tfr:
-                    frequencies = np.asarray([(freqs[1] + freqs[0])/2 for key, freqs in self.config.tfr_freq_bands.items()])
-                    print(f"Frequencies: {frequencies}")
-                    print(f"Condition data shape: {condition_data.shape}")
-                    mne_obj = mne.time_frequency.AverageTFRArray(
-                        info=epochs.info, data=condition_data, times=epochs.times,
-                        freqs=frequencies, nave=1, comment=classe_label[condition_label]
-                    )
-                    evoked_figure = mne_obj.plot_joint(
-                        # Optionnal timefreqs arg. If left empty, computes a single sensor contrib plot at "peak" value
-                        timefreqs=((0.16, frequencies[0]), (0.6, frequencies[1]), (1.2, frequencies[2])),
-                        title=self.fig_handler.make_full_title(title_str), show=False
-                    )
-                else:
-                    mne_obj = mne.EvokedArray(condition_data, epochs.info, tmin=epochs.times[0])
-                    joint_kwargs = dict(ts_args=dict(time_unit="s"), topomap_args=dict(nrows=2, time_unit="s", size=4.0))
-                    evoked_figure = mne_obj.plot_joint(
-                        times=np.arange(0, epochs.times[-1], 0.200),
-                        title=self.fig_handler.make_full_title(title_str), show=False, **joint_kwargs
-                    )
-
-                main_ax = None
-                for ax in evoked_figure.axes:
-                    if ax.get_xlabel() == 'Time (s)':
-                        main_ax = ax
-                        print("FOUND TIME AXIS")
-                        break
-                main_ax.axvspan(self.config.tfr_baseline[0], self.config.tfr_baseline[1], color='gray', alpha=0.3)
-                main_ax.axvline(x=self.config.stim_onset, color='k', linestyle='--', linewidth=1.5)
-                main_ax.axvline(x=self.config.stim_offset, color='k', linestyle='--', linewidth=1.5)
-
-                figure_stem = f"sensor_contrib_patterns_{classe_label[condition_label]}" if band_name is None else f"sensor_contrib_patterns_{band_name}_{classe_label[condition_label]}"
-                patterns_stem = f"sensor_contrib_MNE_patterns_{classe_label[condition_label]}" if band_name is None else f"sensor_contrib_MNE_patterns_{band_name}_{classe_label[condition_label]}"
-                self.fig_handler.save_figure(evoked_figure, figure_stem, subject=subject, dpi=200)
-                self._save_auxiliary_data(patterns, patterns_stem, subject=subject)
         
-            patterns = np.mean(patterns, axis=0)
-        else:
-            joint_kwargs = dict(ts_args=dict(time_unit="s"), topomap_args=dict(nrows=2, time_unit="s", size=4.0))
+        if self.config.DBG: print(f"Final patterns shape: {patterns.shape}")
 
-        title_str = f"Sensor Patterns ({self._subject_label(subject)})"
-
-        if is_tfr:
-            frequencies = np.asarray([(freqs[1] + freqs[0])/2 for key, freqs in self.config.tfr_freq_bands.items()])
-            mne_obj_avg = mne.time_frequency.AverageTFRArray(
-                info=epochs.info, data=patterns, times=epochs.times,
-                freqs=frequencies, nave=self.config.num_class_per_test_cond[self.config.test_condition], comment="Average"
-            )
-            evoked_figure = mne_obj_avg.plot_joint(
-                timefreqs=((0.16, frequencies[0]), (0.6, frequencies[1]), (1.2, frequencies[2])),
-                title=self.fig_handler.make_full_title(title_str), show=False)
-        else:
-            mne_obj_avg = mne.EvokedArray(patterns, epochs.info, tmin=epochs.times[0])
-            evoked_figure = mne_obj_avg.plot_joint(
-                times=np.arange(0, epochs.times[-1], 0.200),
-                title=self.fig_handler.make_full_title(title_str), show=False, **joint_kwargs
-            )
-        
-        main_ax = None
-        for ax in evoked_figure.axes:
-            if ax.get_xlabel() == 'Time (s)':
-                main_ax = ax
-                print("FOUND TIME AXIS")
-                break
-        main_ax.axvspan(self.config.tfr_baseline[0], self.config.tfr_baseline[1], color='gray', alpha=0.3)
-        main_ax.axvline(x=self.config.stim_onset, color='k', linestyle='--', linewidth=1.5)
-        main_ax.axvline(x=self.config.stim_offset, color='k', linestyle='--', linewidth=1.5)
-
-        figure_stem = f"sensor_contrib_patterns" if band_name is None else f"sensor_contrib_patterns_{band_name}"
-        patterns_stem = f"sensor_contrib_MNE_patterns" if band_name is None else f"sensor_contrib_MNE_patterns_{band_name}"
-        self.fig_handler.save_figure(evoked_figure, figure_stem, subject=subject, dpi=200)
-        self._save_auxiliary_data(patterns, patterns_stem, subject=subject)
+        self._save_auxiliary_data(patterns, f"MNE_patterns", subject=subject)
 
         return patterns
 
@@ -578,16 +519,6 @@ class ResultsHandler:
         self.fig_handler.save_figure(evoked_figure, "sensor_contrib_patterns", group_str="AVERAGE", dpi=200)
         self._save_auxiliary_data(avg_patterns, "sensor_contrib_MNE_patterns", group_str="AVERAGE")
    
-    def get_rotation_angle_matrix_wrapper(self, patterns, times, subject):
-        if isinstance(patterns, list):
-            rot_list = []
-            for i, pattern in enumerate(patterns):
-                band_name = list(self.config.tfr_freq_bands.keys())[i]
-                p = self.get_rotation_angle_matrix(pattern, times, subject, band_name=band_name)
-                rot_list.append(p)
-            return rot_list
-        else:
-            return self.get_rotation_angle_matrix(patterns, times, subject)
 
     def get_rotation_angle_matrix(self, patterns, times, subject, band_name=None):
         # Credits: https://github.com/TheNeuromancer/CoefficientGeometry/blob/main/standalone_functions.py L168

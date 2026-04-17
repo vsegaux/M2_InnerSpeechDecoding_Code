@@ -167,7 +167,7 @@ class AnalysisHandler:
                                                 n_jobs=-1,
                                                 n_fft=None,
                                                 verbose=False)
-                print(f"Loaded existing sliding estimator for Subject {subject_id}")
+                if self.config.DBG: print(f"Loaded existing sliding estimator for Subject {subject_id}")
                 return sliding_est
             except FileNotFoundError:
                 if self.config.DBG: print(f"No existing sliding estimator found for Subject {subject_id}. Fitting a new one...")

@@ -201,3 +201,18 @@ class FigureHandler:
         
         self.save_figure(fig, "generalization_matrix", facecolor="white", transparent=False, **save_kwargs)
         plt.close()
+
+    def plot_MNE_patterns(self, mne_obj, plot_times, joint_kwargs, subject):
+        import mne
+        with mne.use_log_level('WARNING'):
+            evoked_figure = mne_obj.plot_joint(
+                times=plot_times,
+                title=self.make_full_title(f"MNE Patterns {self._subject_label(subject)}"), 
+                show=False, 
+                **joint_kwargs
+            )
+
+        save_kwargs = {"subject": subject}
+
+        self.save_figure(evoked_figure, "mne_patterns", facecolor="white", transparent=False, **save_kwargs)
+        
