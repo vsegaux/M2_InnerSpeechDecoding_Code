@@ -10,6 +10,7 @@ import gc
 from typing import Optional
 import matplotlib.pyplot as plt
 import matplotlib.colors as mcolors
+import warnings
 
 from handlers.path import format_subject, format_session, ensure_dir
 from handlers.config import Configuration
@@ -320,11 +321,14 @@ class NietoDataLoader:
             induced_epochs_list = []
             for class_name in self.config.class_name_per_test_cond[self.config.test_condition]:
                 epochs_cond = epochs[class_name].copy()
-                epochs_cond = epochs_cond.subtract_evoked()
+                with mne.use_log_level('WARNING'):
+                    epochs_cond = epochs_cond.subtract_evoked()
                 induced_epochs_list.append(epochs_cond)
 
-            epochs = mne.concatenate_epochs(induced_epochs_list,
-                                            verbose=self.config.DBG)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", category=RuntimeWarning)
+                epochs = mne.concatenate_epochs(induced_epochs_list,
+                                                verbose=self.config.DBG)
             # events order is lost above, getting it back:
             sort_indices = epochs.events[:, 0].argsort()
             epochs = epochs[sort_indices]
