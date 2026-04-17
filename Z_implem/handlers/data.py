@@ -465,7 +465,7 @@ class NietoDataLoader:
         # Managing potentially cached data
         tfr_cache_path = self._get_subject_tfr_cache_path(subject_id)
         if tfr_cache_path.exists() and not force_compute:
-            if self.config.DBG: print(f"Loading cached TFR for subj-{subject_id} from {tfr_cache_path}")
+            print(f"Loading cached TFR for subj-{subject_id} from {tfr_cache_path}")
             full_tfr = self.load_subject_tfr(subject_id)
         else:
             if self.config.DBG: print(f"Computing TFR for subj-{subject_id} and caching to {tfr_cache_path}")
@@ -478,7 +478,7 @@ class NietoDataLoader:
                 n_jobs=n_jobs,
                 decim=decim,
             )
-            self.save_subject_tfr(full_tfr, subject_id)
+            # self.save_subject_tfr(full_tfr, subject_id)
 
         if self.config.tfr_band_average:
             avg_band_powers = self._build_band_tfrs_from_power(full_tfr, method=method)
