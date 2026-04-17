@@ -89,7 +89,7 @@ class AnalysisHandler:
         file_path = build_subject_file(self.config.results_path, subject_id, file_name, create_dir=True)
         np.save(file=file_path, arr=results)
 
-    def run_decoding(self, epochs: mne.Epochs, subject_id, is_generalizing=False, use_cache=True) -> pd.DataFrame:
+    def run_decoding(self, epochs: mne.Epochs, subject_id, estimator=None, is_generalizing=False, use_cache=True) -> pd.DataFrame:
 
         if use_cache:
             results = self._load_decoding_results(subject_id, is_generalizing)
@@ -123,29 +123,32 @@ class AnalysisHandler:
         
         if self.config.DBG: print(f"\nStarting time decoding with classifier: {self.config.classifier_type.upper()}")
         
-        if is_generalizing:
-            decoding_estimator = GeneralizingEstimator(
-                self.pipeline, 
-                n_jobs=2,
-                scoring= "accuracy" if multi_class else "roc_auc", 
-                verbose=self.config.DBG
-            )
-        else:
-            decoding_estimator = SlidingEstimator(
-                self.pipeline, 
-                n_jobs=2, 
-                scoring= "accuracy" if multi_class else "roc_auc", 
+        if estimator is None:
+            if is_generalizing:
+                decoding_estimator = GeneralizingEstimator(
+                    self.pipeline, 
+                    n_jobs=2,
+                    scoring= "accuracy" if multi_class else "roc_auc", 
+                    verbose=self.config.DBG
+                )
+            else:
+                decoding_estimator = SlidingEstimator(
+                    self.pipeline, 
+                    n_jobs=2, 
+                    scoring= "accuracy" if multi_class else "roc_auc", 
+                    verbose=False
+                )
+
+            scores = cross_val_multiscore(
+                decoding_estimator, X, y, 
+                cv=self.config.cv_folds, 
+                n_jobs=6,
                 verbose=False
             )
-
-        scores = cross_val_multiscore(
-            decoding_estimator, X, y, 
-            cv=self.config.cv_folds, 
-            n_jobs=6,
-            verbose=False
-        )
-
-        scores = scores.mean(axis=0)
+            scores = scores.mean(axis=0)
+        else:
+            scores = estimator.score(X, y)
+            # No mean() because no cross-validation
         
         self._save_decoding_results(subject_id, scores, is_generalizing)
 
