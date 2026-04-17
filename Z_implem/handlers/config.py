@@ -47,7 +47,7 @@ class Configuration:
         "Alpha": (8, 13),
         "Beta": (14, 31),
     })
-    tfr_induced : bool = False
+    tfr_induced : bool = True
 
     # CNN parameters
     cnn_out_chans: int = 16

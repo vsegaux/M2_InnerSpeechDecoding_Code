@@ -173,7 +173,6 @@ class FigureHandler:
         ax.set_xlabel('Testing time (s)')
         ax.set_ylabel('Training time (s)')
 
-        # 6. Dynamic Context (Single Subject vs. Group Average)
         if len(subjects) == 1:
             subject_id = subjects[0]
             scope_label = self._subject_label(subject_id)

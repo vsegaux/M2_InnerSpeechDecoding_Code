@@ -149,7 +149,6 @@ class AnalysisHandler:
         
         self._save_decoding_results(subject_id, scores, is_generalizing)
 
-        # TODO: Handle generalization
         scores_df = self._format_results(scores, epochs.times, subject_id, is_generalizing)
         
         return scores_df
@@ -243,23 +242,7 @@ class AnalysisHandler:
         raise FileNotFoundError(f"Failed to load sliding estimator for Subject {subject_id}")
         
     def _format_results(self, scores: np.ndarray, times: np.ndarray, subject_id: int, is_generalizing=False):
-        # TODO: Handle TFR properly!
-        # if isinstance(scores, list):
-        #     # If scores is a list of arrays (from TFR)
-        #     band_dict = self.config.tfr_freq_bands
-        #     band_names = list(band_dict.keys())
-        #     res_dfs = []
-        #     for i, (band, score) in enumerate(zip(band_names, scores)):
-        #         df = pd.DataFrame({
-        #             "time": times,
-        #             "score": score,
-        #             "subject": subject_id,
-        #             "condition": self.config.test_condition,
-        #             "band": band
-        #         })
-        #         res_dfs.append(df)
-        #     res_df = pd.concat(res_dfs, ignore_index=True)
-        # else:
+
         if is_generalizing:
             # Create a 2D grid of train and test times
             train_times, test_times = np.meshgrid(times, times, indexing='ij')

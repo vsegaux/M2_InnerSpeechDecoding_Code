@@ -318,7 +318,7 @@ class NietoDataLoader:
 
         if self.config.tfr_induced:
             induced_epochs_list = []
-            for class_name in self.config.classes_per_condition[self.config.test_condition]:
+            for class_name in self.config.class_name_per_test_cond[self.config.test_condition]:
                 epochs_cond = epochs[class_name].copy()
                 epochs_cond = epochs_cond.subtract_evoked()
                 induced_epochs_list.append(epochs_cond)
