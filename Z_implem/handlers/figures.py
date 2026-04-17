@@ -216,3 +216,36 @@ class FigureHandler:
 
         self.save_figure(evoked_figure, "mne_patterns", facecolor="white", transparent=False, **save_kwargs)
         
+    def plot_angle_matrix(self, angle_matrix, times, subject, p_values=None):
+        x_ticks_extent = times[[0, -1, 0, -1]]
+        fig, ax = plt.subplots(1, figsize=[12, 9])
+        im = ax.imshow(
+            angle_matrix,
+            interpolation="lanczos",
+            origin="lower",
+            extent=x_ticks_extent,
+        )
+
+        ax.set_xlabel('Testing time (s)')
+        ax.set_ylabel('Training time (s)')
+
+        ax.axhline(self.config.stim_onset, color="k")
+        ax.axvline(self.config.stim_onset, color="k")
+        ax.axhline(self.config.stim_offset, color="k")
+        ax.axvline(self.config.stim_offset, color="k")
+        # ax.axline((self.config.stim_offset, self.config.stim_offset), slope=1, color="k")
+
+        title_stem = f"Rotation Angle Matrix ({self._subject_label(subject)})"
+        ax.set_title(self.make_full_title(title_stem), fontweight="bold")
+
+        if p_values is not None:
+            significant_mask = p_values < .05
+            ax.contour(times, times, significant_mask, colors="black", linewidths=1)
+
+        cbar = plt.colorbar(im, ax=ax)
+        cbar.set_label("Rotation angle (degrees)")
+        plt.tight_layout()
+        fig_stem = f"rotation_angles"
+        self.save_figure(fig, fig_stem, subject=subject, dpi=200)
+
+        return angle_matrix

@@ -76,6 +76,14 @@ class ResultsHandler:
 
             self.fig_handler.plot_MNE_patterns(mne_obj, plot_times, joint_kwargs, subject)
 
+    def plot_angle_matrix(self, angle_matrix, times, subject, p_values=None):
+        self.fig_handler.plot_angle_matrix(angle_matrix, times, subject, p_values=p_values)
+
+
+    def _p_values_for_3D_array(self, X, chance_level):
+        p_values = self.stats(X - chance_level)
+        return p_values
+
     def get_generalization_p_values(self, group_df : pd.DataFrame):        
         # Reconstruct a 3D array (n_subjects, n_train_times, n_test_times) for stats
         scores_3d = []
@@ -85,12 +93,7 @@ class ResultsHandler:
             scores_3d.append(subj_pivot.values)
             
         scores_3d = np.array(scores_3d)
-
-        chance = 1.0 / self.config.num_class_per_test_cond[self.config.test_condition]
-
-        p_values = self.stats(scores_3d - chance)
-
-        return p_values
+        return self._p_values_for_3D_array(scores_3d, 1.0 / self.config.num_class_per_test_cond[self.config.test_condition])
 
     def get_decoding_time_significant_mask(self, group_df : pd.DataFrame, significance_level=0.05):
         score_matrix = group_df.pivot(index="subject", columns="time", values="score").values
@@ -547,29 +550,6 @@ class ResultsHandler:
                 cos_dist = cosine(w1, w2)
                 angle = np.arccos(1 - cos_dist)
                 angle_matrix[t1, t2] = np.degrees(angle)
-
-        # plotting the angle matrix
-        x_ticks_extent = times[[0, -1, 0, -1]]
-        fig, ax = plt.subplots(1, figsize=[12, 9])
-        im = ax.imshow(
-            angle_matrix,
-            interpolation="lanczos",
-            origin="lower",
-            extent=x_ticks_extent,
-        )
-        ax.axhline(self.config.stim_onset, color="k")
-        ax.axvline(self.config.stim_onset, color="k")
-        ax.axhline(self.config.stim_offset, color="k")
-        ax.axvline(self.config.stim_offset, color="k")
-        ax.set_xlabel("Time 2 (s)")
-        ax.set_ylabel("Time 1 (s)")
-        title_stem = f"Rotation Angle Matrix ({self._subject_label(subject)})" if band_name is None else f"Rotation Angle Matrix ({self._subject_label(subject)} - {band_name})"
-        ax.set_title(self.fig_handler.make_full_title(title_stem), fontweight="bold")
-        cbar = plt.colorbar(im, ax=ax)
-        cbar.set_label("Rotation angle (degrees)")
-        plt.tight_layout()
-        fig_stem = f"rotation_angles" if band_name is None else f"rotation_angles_{band_name}"
-        self.fig_handler.save_figure(fig, fig_stem, subject=subject, dpi=200)
 
         return angle_matrix
 
