@@ -1,0 +1,12 @@
+{
+    "subjects": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    "sessions": [1, 2, 3],
+    "test_condition": ["PUD", "PUL", "PUR","PDL", "PDR", "PLR",
+                       "IUD", "IUL", "IUR","IDL", "IDR", "ILR"],
+    "test_type": ["TIME"],
+    "ds_decim": 2,
+    "data_path": "./../ds003626",
+    "data_type": "LC1HC40NOTCHDS4ICANEMG",
+    "results_path": "./results/1_3_SIMILARITY",
+    "DBG": false
+}
