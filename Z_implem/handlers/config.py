@@ -19,7 +19,7 @@ class Configuration:
     stim_offset: float = 0.5
 
     t_start: float = -0.5
-    t_end: float = 2.0
+    t_end: float = 3.0
     baseline: Optional[Tuple[float, float]] = (-0.2, 0) # Early baseline is very noisy
     avg_n_trials: Optional[int] = None
     ds_rate_avg: Optional[int] = None # Final downsampling rate, obtained by averaging appropriatly over times
@@ -38,7 +38,7 @@ class Configuration:
     tfr_method: str = "morlet"
     tfr_fmin: float = 4.0
     tfr_fmax: float = 31.0
-    tfr_baseline_mode: str = "ratio"
+    tfr_baseline_mode: str = "logratio"
     tfr_decim: int = 1
     tfr_n_jobs: int = 8
     tfr_band_average : bool = True
