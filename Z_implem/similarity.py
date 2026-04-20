@@ -42,9 +42,12 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Configuration loop")):
 
         if len(all_patterns) == len(cfg.subjects):
             all_patterns = np.asarray(all_patterns)
+            # print(f"All patterns shape: {all_patterns.shape}")
+            # np.save(f"all_patterns.npy", all_patterns)
+            # all_patterns = np.load(f"all_patterns.npy")
+            clusters_and_pvals = results_class.get_pattern_significant_clusters(all_patterns, epochs)
             avg_patterns = np.mean(all_patterns, axis=0)
-            # TODO: Significance?
-            results_class.plot_MNE_patterns(avg_patterns, epochs, "AVG")
+            results_class.plot_MNE_patterns(avg_patterns, epochs, "AVG", clusters_and_pvals=clusters_and_pvals)
 
             if cfg.num_class_per_test_cond[cfg.test_condition] == 2 and cfg.test_type == "TIME":
                 all_matrixes = np.asarray(all_matrixes)
