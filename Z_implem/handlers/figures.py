@@ -202,15 +202,40 @@ class FigureHandler:
         self.save_figure(fig, "generalization_matrix", facecolor="white", transparent=False, **save_kwargs)
         plt.close()
 
-    def plot_MNE_patterns(self, mne_obj, plot_times, joint_kwargs, subject):
+    def plot_MNE_patterns(self, mne_obj, plot_times, joint_kwargs, mask=None, mask_params=None, subject=None):
         import mne
         with mne.use_log_level('WARNING'):
-            evoked_figure = mne_obj.plot_joint(
-                times=plot_times,
-                title=self.make_full_title(f"MNE Patterns {self._subject_label(subject)}"), 
-                show=False, 
-                **joint_kwargs
-            )
+            if mask is None:
+                evoked_figure = mne_obj.plot_joint(
+                    times=plot_times,
+                    title=self.make_full_title(f"MNE Patterns {self._subject_label(subject)}"), 
+                    show=False, 
+                    **joint_kwargs
+                )
+            else:
+                evoked_figure = mne_obj.plot_topomap(
+                    times=plot_times,
+                    average=None,
+                    time_unit="s",
+                    time_format="%0.3f s",
+                    ch_type="eeg",
+                    scalings=1.0,
+                    units="t-value",
+                    image_interp="nearest",
+                    contours=False,
+                    outlines="head",
+                    extrapolate="head",
+                    sensors=False,
+                    show_names=True,
+                    nrows=6,
+                    ncols=10,
+                    res=512,
+                    size=2,
+                    show=False,
+                    mask=mask,
+                    # mask=sig_mask_win,
+                    mask_params=mask_params,
+                    )
 
         save_kwargs = {"subject": subject}
 

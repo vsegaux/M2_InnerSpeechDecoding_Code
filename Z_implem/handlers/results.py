@@ -3,7 +3,7 @@ from sklearn.calibration import LabelEncoder
 import matplotlib.pyplot as plt
 from matplotlib.colors import Normalize, TwoSlopeNorm
 import seaborn as sns
-from sklearn.metrics import confusion_matrix
+from mne.channels import find_ch_adjacency
 from pathlib import Path
 import numpy as np
 import mne
@@ -33,7 +33,11 @@ class ResultsHandler:
     def plot_generalization_results(self, df : pd.DataFrame, p_values=None):
         self.fig_handler.plot_generalization_scores(df, p_values=p_values)
 
-    def plot_MNE_patterns(self, patterns, epochs, subject):
+    def plot_MNE_patterns(self, patterns, epochs, subject, clusters_and_pvals=None):
+        print("")
+        print(f"Pattern shape: {patterns.shape}")
+        input()
+        # Patterns should be averaged over participants if clusters_and_pvals is not None
         #     Patterns shape can be:
         #         - (n_channels, n_times) for TIME, 2-class
         #         - (n_conditions, n_channels, n_times) for TIME, multi-class
@@ -65,16 +69,52 @@ class ResultsHandler:
 
         for idx, condition_data in enumerate(patterns_iter):
             cond_name = condition_names[idx]
-            
+
             if condition_data.ndim == 3: # TFR
                 # TODO: display for each freq band, ideally on the same plot
                 if self.config.DBG: print(f"Averaging across frequencies for plot: {cond_name}")
                 condition_data = np.mean(condition_data, axis=1)
 
-            with mne.use_log_level('WARNING'):
-                mne_obj = mne.EvokedArray(condition_data, epochs.info, tmin=epochs.times[0])
+            if clusters_and_pvals is not None:
+                if len(clusters_and_pvals) > 1: return # skipping multi-condition clustering for now
+                alpha = 0.05
+                T_obs, clusters, cluster_p_values = clusters_and_pvals[idx]
+                X = np.swapaxes(condition_data, 1, 0) # expected (n_times, n_channels)
+                sig_mask = np.zeros(X.shape, dtype=bool)
+                for c, p_val in zip(clusters, cluster_p_values):
+                    sig_mask[c] = p_val <= alpha
 
-            self.fig_handler.plot_MNE_patterns(mne_obj, plot_times, joint_kwargs, subject)
+                # plt.imshow(sig_mask)
+                # plt.show()
+                times = epochs.times
+                tmin_plot = self.config.t_start
+                tmax_plot = self.config.t_end
+                idx0 = int(np.argmin(np.abs(times - tmin_plot)))
+                t0 = times[idx0]
+                win_mask = (times >= tmin_plot) & (times <= tmax_plot)
+                T_win = T_obs[win_mask, :]
+                times_win = times[win_mask]
+                times = np.arange(tmin_plot, tmax_plot+0.001, 0.2)
+
+                evoked_data = T_win.transpose()
+
+                # mask = sig_mask.transpose()
+                sig_mask_win =  sig_mask[win_mask, :].transpose()
+                mask = sig_mask_win
+                mask_params = dict(
+                    marker="o",
+                    markersize=17.5,
+                    markerfacecolor="white"
+                    )
+            else:
+                evoked_data = condition_data
+                mask = None
+                mask_params = None
+
+            with mne.use_log_level('WARNING'):
+                mne_obj = mne.EvokedArray(evoked_data, epochs.info, tmin=epochs.times[0])
+
+            self.fig_handler.plot_MNE_patterns(mne_obj, plot_times, joint_kwargs, mask, mask_params, subject)
 
     def plot_angle_matrix(self, angle_matrix, times, subject, p_values=None):
         self.fig_handler.plot_angle_matrix(angle_matrix, times, subject, p_values=p_values)
@@ -83,6 +123,71 @@ class ResultsHandler:
     def _p_values_for_3D_array(self, X, chance_level):
         p_values = self.stats(X - chance_level)
         return p_values
+
+    def get_pattern_significant_clusters(self, all_patterns, epochs):
+        #     Patterns shape can be:
+        #         - n_subject * (n_channels, n_times) for TIME, 2-class
+        #         - n_subject * (n_conditions, n_channels, n_times) for TIME, multi-class
+        #         - n_subject * (n_channels, n_freqs, n_times) for TFR, 2-class
+        #         - n_subject * (n_conditions, n_channels, n_freqs, n_times) for TFR, multi-class
+
+        if self.config.num_class_per_test_cond[self.config.test_condition] == 2:
+            patterns_iter = all_patterns[np.newaxis, ...]
+            condition_names = [self.config.test_condition]
+        else:
+            patterns_iter = np.swapaxes(all_patterns, 0, 1) # making it (n_conditions, n_subjects, n_channels, (n_freqs,) n_times)
+            le = LabelEncoder()
+            events_ = le.fit_transform(epochs.events[:, -1])
+            inv_event_id = {v: k for k, v in epochs.event_id.items()}
+            condition_names = [inv_event_id[code] for code in le.classes_]
+
+        clusters_and_pvals = []
+        for idx, condition_data in enumerate(patterns_iter):
+            cond_name = condition_names[idx]
+
+            if condition_data.ndim == 4: # TFR (n_subjects, n_channels, n_freqs, n_times)
+                # TODO: work for each freq band, ideally on the same plot
+                if self.config.DBG: print(f"Averaging across frequencies for plot: {cond_name}")
+                # sanity check:
+                if condition_data.shape[2] != len(self.config.tfr_freq_bands):
+                    raise ValueError("Mismatch between TFR frequencies and data shape")
+
+                condition_data = np.mean(condition_data, axis=2)
+
+            # X shape expected: (n_subjects, n_times, n_channels)
+            X = np.swapaxes(condition_data, 2, 1)
+
+            # sanity check
+            print("X shape:", X.shape)
+
+            # defining sensor's adjacency
+            sensor_adjacency, ch_names = find_ch_adjacency(info=epochs.info, ch_type="eeg")
+            adjacency = mne.stats.combine_adjacency(
+                # sensor_adjacency, X.shape[2]
+                X.shape[1], sensor_adjacency
+                )
+
+            cluster_forming_p_threshold = 0.0001
+            degrees_of_freedom = X.shape[0] - 1
+            t_thresh = scipy.stats.t.ppf(1 - cluster_forming_p_threshold / 2, df=degrees_of_freedom)
+            # t_thresh = 8
+
+            T_obs, clusters, cluster_p_values, H0 = mne.stats.spatio_temporal_cluster_1samp_test(
+                X,
+                n_permutations=10000,
+                tail=0,
+                #tail=1,
+                threshold=t_thresh,
+                adjacency=adjacency,
+                max_step=1,
+                out_type="mask",
+                verbose=True,
+                n_jobs=10
+                )
+            clusters_and_pvals.append((T_obs, clusters, cluster_p_values))
+        
+        return clusters_and_pvals
+        
 
     def get_generalization_p_values(self, group_df : pd.DataFrame):        
         # Reconstruct a 3D array (n_subjects, n_train_times, n_test_times) for stats
