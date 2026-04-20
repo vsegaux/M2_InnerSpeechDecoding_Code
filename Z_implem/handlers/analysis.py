@@ -76,85 +76,127 @@ class AnalysisHandler:
     def _load_decoding_results(self, subject_id, is_generalizing=False):
         try:
             if is_generalizing:
-                file_path = build_subject_file(self.config.results_path, subject_id, "generalizing_decoding_result.npy", create_dir=False)
+                file_path = build_subject_file(self.config.results_path, subject_id, "generalizing_decoding_result.csv", create_dir=False)
             else:
-                file_path = build_subject_file(self.config.results_path, subject_id, "sliding_decoding_result.npy", create_dir=False)
-            return np.load(file_path)
+                file_path = build_subject_file(self.config.results_path, subject_id, "sliding_decoding_result.csv", create_dir=False)
+            return pd.read_csv(file_path)
         except Exception as e:
             if self.config.DBG: print(f"Failed to load existing results for Subject {subject_id}: {e}")
             return None
         
-    def _save_decoding_results(self, subject_id, results, is_generalizing=False):
-        file_name = "generalizing_decoding_result.npy" if is_generalizing else "sliding_decoding_result.npy"
+    def _save_decoding_results(self, subject_id, results_df: pd.DataFrame, is_generalizing=False):
+        file_name = "generalizing_decoding_result.csv" if is_generalizing else "sliding_decoding_result.csv"
         file_path = build_subject_file(self.config.results_path, subject_id, file_name, create_dir=True)
-        np.save(file=file_path, arr=results)
+        results_df.to_csv(file_path, index=False)
+
 
     def run_decoding(self, epochs: mne.Epochs, subject_id, estimator=None, is_generalizing=False, use_cache=True) -> pd.DataFrame:
 
         if use_cache:
             results = self._load_decoding_results(subject_id, is_generalizing)
             if results is not None:
-                return self._format_results(results, epochs.times, subject_id, is_generalizing)
+                return results
         multi_class = False if self.config.num_class_per_test_cond[self.config.test_condition] == 2 else True
         
-        if self.config.test_type == "TFR":
-            if self.config.DBG: print(f"\nExtracting and reshaping TFR data for decoding")
-            X = epochs.get_data() # Shape: (n_epochs, n_channels, n_freqs, n_times)            
-        else:
-            if self.config.hilbert == True:
-                if self.config.DBG: print(f"\nApplying Hilbert transform")
-                epochs = epochs.copy().apply_hilbert(picks=None,
-                                            n_jobs=-1,
-                                            n_fft=None,
-                                            verbose=False)
-                X_complex = epochs.get_data()
-                real_part = np.real(X_complex)
-                imag_part = np.imag(X_complex)
-
-                if self.config.hilbert_env:
-                    X = np.abs(X_complex)
-                else:
-                    X = np.concatenate([real_part, imag_part], axis=1)
-            else:
-                X = epochs.get_data()
-
         y = epochs.events[:, -1]
         y = LabelEncoder().fit_transform(y)
-        
-        if self.config.DBG: print(f"\nStarting time decoding with classifier: {self.config.classifier_type.upper()}")
-        
-        if estimator is None:
-            if is_generalizing:
-                decoding_estimator = GeneralizingEstimator(
-                    self.pipeline, 
-                    n_jobs=2,
-                    scoring= "accuracy" if multi_class else "roc_auc", 
-                    verbose=self.config.DBG
-                )
-            else:
-                decoding_estimator = SlidingEstimator(
-                    self.pipeline, 
-                    n_jobs=2, 
-                    scoring= "accuracy" if multi_class else "roc_auc", 
+
+        if self.config.test_type == "TFR_SEP":
+            if self.config.DBG: print(f"\nExtracting and decoding TFR data separately per frequency")
+            
+            X_full = epochs.get_data() # (n_epochs, n_channels, n_freqs, n_times)
+            
+            all_freq_dfs = []
+            
+            for f_idx, (freq_band, (f_min, f_max)) in enumerate(self.config.tfr_freq_bands.items()):
+                if self.config.DBG: print(f"Decoding Frequency: {freq_band} ({f_min}-{f_max} Hz)")
+                
+                X = X_full[:, :, f_idx, :] # (n_epochs, n_channels, n_times)
+                
+                if is_generalizing:
+                    decoding_estimator = GeneralizingEstimator(
+                        self.pipeline, n_jobs=2, 
+                        scoring="accuracy" if multi_class else "roc_auc", verbose=False
+                    )
+                else:
+                    decoding_estimator = SlidingEstimator(
+                        self.pipeline, n_jobs=2, 
+                        scoring="accuracy" if multi_class else "roc_auc", verbose=False
+                    )
+
+                scores = cross_val_multiscore(
+                    decoding_estimator, X, y, 
+                    cv=self.config.cv_folds,
+                    n_jobs=6,
                     verbose=False
                 )
+                scores = scores.mean(axis=0)
+                
+                scores_df = self._format_results(scores, epochs.times, subject_id, is_generalizing)
+                scores_df["freq"] = freq_band
+                all_freq_dfs.append(scores_df)
 
-            scores = cross_val_multiscore(
-                decoding_estimator, X, y, 
-                cv=self.config.cv_folds, 
-                n_jobs=6,
-                verbose=False
-            )
-            scores = scores.mean(axis=0)
+            final_df = pd.concat(all_freq_dfs, ignore_index=True)
+
+            self._save_decoding_results(subject_id, final_df, is_generalizing)
+            
+            return final_df
         else:
-            scores = estimator.score(X, y)
-            # No mean() because no cross-validation
-        
-        self._save_decoding_results(subject_id, scores, is_generalizing)
+            if "TFR" in self.config.test_type:
+                if self.config.DBG: print(f"\nExtracting and reshaping TFR data for decoding")
+                X = epochs.get_data() # Shape: (n_epochs, n_channels, n_freqs, n_times)            
+            else:
+                if self.config.hilbert == True:
+                    if self.config.DBG: print(f"\nApplying Hilbert transform")
+                    epochs = epochs.copy().apply_hilbert(picks=None,
+                                                n_jobs=-1,
+                                                n_fft=None,
+                                                verbose=False)
+                    X_complex = epochs.get_data()
+                    real_part = np.real(X_complex)
+                    imag_part = np.imag(X_complex)
 
-        scores_df = self._format_results(scores, epochs.times, subject_id, is_generalizing)
-        
-        return scores_df
+                    if self.config.hilbert_env:
+                        X = np.abs(X_complex)
+                    else:
+                        X = np.concatenate([real_part, imag_part], axis=1)
+                else:
+                    X = epochs.get_data()
+            
+            if self.config.DBG: print(f"\nStarting time decoding with classifier: {self.config.classifier_type.upper()}")
+            
+            if estimator is None:
+                if is_generalizing:
+                    decoding_estimator = GeneralizingEstimator(
+                        self.pipeline, 
+                        n_jobs=2,
+                        scoring= "accuracy" if multi_class else "roc_auc", 
+                        verbose=self.config.DBG
+                    )
+                else:
+                    decoding_estimator = SlidingEstimator(
+                        self.pipeline, 
+                        n_jobs=2, 
+                        scoring= "accuracy" if multi_class else "roc_auc", 
+                        verbose=False
+                    )
+
+                scores = cross_val_multiscore(
+                    decoding_estimator, X, y, 
+                    cv=self.config.cv_folds, 
+                    n_jobs=6,
+                    verbose=False
+                )
+                scores = scores.mean(axis=0)
+            else:
+                scores = estimator.score(X, y)
+                # No mean() because no cross-validation
+            
+            scores_df = self._format_results(scores, epochs.times, subject_id, is_generalizing)
+
+            self._save_decoding_results(subject_id, scores_df, is_generalizing)
+            
+            return scores_df
 
     def fit_decoding_model(self, epochs, subject_id, band_name=None, is_generalizing=False, force_recompute=False):
         if not force_recompute:
@@ -174,7 +216,7 @@ class AnalysisHandler:
 
         multi_class = False if self.config.num_class_per_test_cond[self.config.test_condition] == 2 else True
 
-        if self.config.test_type == "TFR":
+        if "TFR" in self.config.test_type:
             if self.config.DBG: print(f"\nExtracting and reshaping TFR data for decoding")
             X  = epochs.get_data()
             # X = X_raw.reshape(n_epochs, n_channels * n_freqs, n_times)

@@ -27,11 +27,11 @@ class ResultsHandler:
         self.fig_handler = FigureHandler(config)
         sns.set_theme(style="ticks")
 
-    def plot_decoding_results(self, subj_df : pd.DataFrame, sig_clusters=None):
-        self.fig_handler.plot_decoding_scores(subj_df, sig_clusters=sig_clusters)
+    def plot_decoding_results(self, subj_df : pd.DataFrame, sig_clusters=None, freq_label=None):
+        self.fig_handler.plot_decoding_scores(subj_df, sig_clusters=sig_clusters, freq_label=freq_label)
 
-    def plot_generalization_results(self, df : pd.DataFrame, p_values=None):
-        self.fig_handler.plot_generalization_scores(df, p_values=p_values)
+    def plot_generalization_results(self, df : pd.DataFrame, p_values=None, freq_label=None):
+        self.fig_handler.plot_generalization_scores(df, p_values=p_values, freq_label=freq_label)
 
     def plot_MNE_patterns(self, patterns, epochs, subject, clusters_and_pvals=None):
         print("")
@@ -477,7 +477,7 @@ class ResultsHandler:
                 "cnn_batch_size": self.config.cnn_batch_size,
             })
         
-        if self.config.test_type == "TFR":
+        if "TFR" in self.config.test_type:
             metrics.update({
                 "tfr_method": self.config.tfr_method,
                 "tfr_fmin": self.config.tfr_fmin,
@@ -543,6 +543,7 @@ class ResultsHandler:
         if (self.config.test_type == "TFR") and patterns.shape[2] == n_conditions:
             patterns = np.transpose(patterns, (2, 1, 0, 3))
             if self.config.DBG: print(f"Transposed TFR patterns shape: {patterns.shape}")
+        # TODO: Handle TFR_SEP case
 
         n_expected_chans = epochs.info['nchan']
         current_chans = patterns.shape[1] if len(patterns.shape) > 2 else patterns.shape[0]

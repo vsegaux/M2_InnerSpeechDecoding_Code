@@ -82,7 +82,7 @@ class NietoDataLoader:
 
         load_epochs = True
         tfr_cache_path = self._get_subject_tfr_cache_path(subject_id)
-        if tfr_cache_path.exists() and not force_compute and self.config.test_type == "TFR":
+        if tfr_cache_path.exists() and not force_compute and "TFR" in self.config.test_type:
             load_epochs = False if (type == "EEG") else True
             combined_epochs = None
 
@@ -137,7 +137,7 @@ class NietoDataLoader:
             drop_stats = combined_epochs.drop_log_stats()
             if self.config.DBG: self.print(f"Subject {subject_id}: Total drop percentage: {drop_stats}%")
 
-        if self.config.test_type == "TFR":
+        if "TFR" in self.config.test_type:
             combined_epochs = self._compute_tfr_from_epochs(combined_epochs, subject_id=subject_id, visualize=visualize_tfr, force_compute=force_compute)
             combined_epochs = combined_epochs.apply_baseline(baseline=self.config.baseline, mode=self.config.tfr_baseline_mode, verbose=self.config.DBG)
             if self.config.DBG: print(f"Power data shape: {combined_epochs.get_data().shape}")

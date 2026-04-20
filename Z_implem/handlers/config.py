@@ -13,7 +13,7 @@ class Configuration:
     sessions: List[int] = field(default_factory=lambda: [1, 2, 3])
     test_condition: str = "PUD"  # Options: "PUD", "PUL", "PUR", "PDL", "PDR", "PLR", "PUDLR"
                                  #          "IUD", "IUL", "IUR", "IDL", "IDR", "ILR", "IUDLR"
-    test_type: str = "TIME" # Or "TFR" for time-freq
+    test_type: str = "TIME" # "TFR" for time-freq, TFR_SEP for time-freq with separate frequency bands computation
     
     stim_onset: float = 0
     stim_offset: float = 0.5
@@ -107,14 +107,14 @@ class Configuration:
     def _build_full_parametric_path(self) -> str:
         parts = [self.test_condition, self.test_type, self.classifier_type]
 
-        if self.test_type == "TFR" and self.tfr_induced:
+        if "TFR" in self.test_type and self.tfr_induced:
             parts.append(f"INDUCED")
-        if self.test_type == "TFR" and self.tfr_band_average:
+        if "TFR" in self.test_type and self.tfr_band_average:
             parts.append(f"BA")
 
         if self.pca_components is not None:
             parts.append(f"PCA{self.pca_components}")
-        if self.hilbert and not self.test_type == "TFR":
+        if self.hilbert and self.test_type == "TIME":
             parts.append("hilbert" if not self.hilbert_env else "hilbertEnv")
 
         if self.avg_n_trials is not None:

@@ -44,9 +44,10 @@ class FigureHandler:
             return f"{label}_{stem}"
         return stem
     
-    def save_figure(self, fig: Figure, stem: str, subject=None, group_str=None, dpi=200,
+    def save_figure(self, fig: Figure, stem: str, subject=None, group_str=None, freq=None, dpi=200,
                     facecolor='white', transparent=True) -> Path:
         figname_stem = self._build_figure_stem(stem, subject=subject, group_str=group_str)
+        if freq is not None: figname_stem += f"_{freq}"
         save_dir = self._figures_dir()
         path = save_dir / self._figure_name(figname_stem)
 
@@ -56,7 +57,7 @@ class FigureHandler:
 
         return path
 
-    def plot_decoding_scores(self, df: pd.DataFrame, sig_clusters=None):
+    def plot_decoding_scores(self, df: pd.DataFrame, sig_clusters=None, freq_label=None):
         fig, ax = plt.subplots(1, figsize=(12, 6))
 
         chance_level = 1.0 / self.config.num_class_per_test_cond[self.config.test_condition]
@@ -89,6 +90,10 @@ class FigureHandler:
         else:
             title = "Decoding Accuracy Over Time (Group Average)"
             save_kwargs = {"group_str": "AVG"}
+
+        if freq_label is not None:
+            title += f" | {freq_label}"
+            save_kwargs["freq"] = freq_label
 
         if sig_clusters:
             ymin, ymax = ax.get_ylim()
@@ -132,7 +137,7 @@ class FigureHandler:
         self.save_figure(fig, "decoding_accuracy", **save_kwargs)
         plt.close()
 
-    def plot_generalization_scores(self, df: pd.DataFrame, p_values=None):
+    def plot_generalization_scores(self, df: pd.DataFrame, p_values=None, freq_label=None):
         
         times = np.sort(df['train_time'].unique())
         
@@ -181,6 +186,10 @@ class FigureHandler:
         else:
             title = "Temporal Generalization Matrix (Group Average)"
             save_kwargs = {"group_str": "AVG"}
+
+        if freq_label is not None:
+            title += f" | {freq_label}"
+            save_kwargs["freq"] = freq_label
 
         ax.set_title(self.make_full_title(title), fontweight="bold")
 
