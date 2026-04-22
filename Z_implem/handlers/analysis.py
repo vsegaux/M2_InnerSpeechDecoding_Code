@@ -94,6 +94,14 @@ class AnalysisHandler:
 
         if use_cache:
             results = self._load_decoding_results(subject_id, is_generalizing)
+            # TEMPORARY: TIME results were saved as NPY instead of CSV, this will allow to fetch them:
+            # if is_generalizing:
+            #     file_path = build_subject_file(self.config.results_path, subject_id, "generalizing_decoding_result.npy", create_dir=False)
+            # else:
+            #     file_path = build_subject_file(self.config.results_path, subject_id, "sliding_decoding_result.npy", create_dir=False)
+            # results = np.load(file_path)
+            # results = self._format_results(results, epochs.times, subject_id, is_generalizing)
+            # self._save_decoding_results(subject_id, results, is_generalizing)
             if results is not None:
                 return results
         multi_class = False if self.config.num_class_per_test_cond[self.config.test_condition] == 2 else True
