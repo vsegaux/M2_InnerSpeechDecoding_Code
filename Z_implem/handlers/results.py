@@ -28,7 +28,8 @@ class ResultsHandler:
         sns.set_theme(style="ticks")
 
     def plot_decoding_results(self, subj_df : pd.DataFrame, sig_clusters=None, freq_label=None):
-        self.fig_handler.plot_decoding_scores(subj_df, sig_clusters=sig_clusters, freq_label=freq_label)
+        chanve_lvl = 1.0 / self.config.num_class_per_test_cond[self.config.test_condition]
+        self.fig_handler.plot_scores(subj_df, curve_labels="Decoding Accuracy", metric_name="Decoding Accuracy", chance_level=chanve_lvl, sig_clusters=sig_clusters, freq_label=freq_label)
 
     def plot_generalization_results(self, df : pd.DataFrame, p_values=None, freq_label=None):
         self.fig_handler.plot_generalization_scores(df, p_values=p_values, freq_label=freq_label)

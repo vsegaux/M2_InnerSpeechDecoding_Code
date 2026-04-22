@@ -1,9 +1,11 @@
+from typing import Union, List, Dict, Optional
 from pathlib import Path
 from matplotlib.figure import Figure
 import matplotlib.pyplot as plt
 import numpy as np
 import seaborn as sns
 import pandas as pd
+from mne_rsa import plot_rdms
 
 import handlers.path as PathLib
 from handlers.config import Configuration
@@ -17,11 +19,12 @@ class FigureHandler:
     def _subject_label(self, subject) -> str:
         if isinstance(subject, (int, np.integer)) or str(subject).isdigit():
             return f"S{int(subject):02d}"
+        if subject is None: return ""
         return str(subject)
 
     def _context_suffix(self, ) -> str:
         fname = self.config._build_full_parametric_path()
-        fname = fname.replace("__", " | ")
+        fname = fname.replace("_", " | ")
 
         return fname
 
@@ -45,10 +48,10 @@ class FigureHandler:
         return stem
     
     def save_figure(self, fig: Figure, stem: str, subject=None, group_str=None, freq=None, dpi=200,
-                    facecolor='white', transparent=True) -> Path:
+                    facecolor='white', transparent=True, dir_override=None) -> Path:
         figname_stem = self._build_figure_stem(stem, subject=subject, group_str=group_str)
         if freq is not None: figname_stem += f"_{freq}"
-        save_dir = self._figures_dir()
+        save_dir = self._figures_dir() if dir_override is None else dir_override
         path = save_dir / self._figure_name(figname_stem)
 
         fig.savefig(path, dpi=dpi, facecolor=facecolor, transparent=transparent)
@@ -56,86 +59,6 @@ class FigureHandler:
         plt.close(fig)
 
         return path
-
-    def plot_decoding_scores(self, df: pd.DataFrame, sig_clusters=None, freq_label=None):
-        fig, ax = plt.subplots(1, figsize=(12, 6))
-
-        chance_level = 1.0 / self.config.num_class_per_test_cond[self.config.test_condition]
-        
-        ax.axhline(y=chance_level, color="k", ls="--", label="Chance level")
-        ax.axvspan(self.config.stim_onset, self.config.stim_offset, color="gray", alpha=0.15, label="Cue Interval")
-
-        subjects = df['subject'].unique()
-        is_single_subject = len(subjects) == 1
-
-        sns.lineplot( # automatically plots a single line if only one subject is provided
-            data=df, 
-            x="time", 
-            y="score", 
-            ax=ax,
-            lw=2, 
-            estimator="mean" if not is_single_subject else None, 
-            errorbar=("ci", 95) if not is_single_subject else None,
-            n_boot=1000 if not is_single_subject else 0,
-            color="C0" if is_single_subject else None,
-            label="Decoding accuracy" if is_single_subject else "Average Decoding accuracy"
-        )
-
-        if is_single_subject:
-            subject_id = subjects[0]
-            # Assumes you have a _subject_label method as seen in your generalization code
-            scope_label = self._subject_label(subject_id)
-            title = f"Decoding Accuracy Over Time ({scope_label})"
-            save_kwargs = {"subject": subject_id}
-        else:
-            title = "Decoding Accuracy Over Time (Group Average)"
-            save_kwargs = {"group_str": "AVG"}
-
-        if freq_label is not None:
-            title += f" | {freq_label}"
-            save_kwargs["freq"] = freq_label
-
-        if sig_clusters:
-            ymin, ymax = ax.get_ylim()
-            
-            line_y = ymin + 0.05 * (ymax - ymin)  # 5% up from the bottom
-            text_y = ymin + 0.08 * (ymax - ymin)  # Above the line
-            
-            for i, cluster in enumerate(sig_clusters):
-                ax.plot(
-                    [cluster['start'], cluster['end']], [line_y, line_y], 
-                    color="k", lw=3.5, solid_capstyle='round',
-                    label="Significant cluster" if i == 0 else "" # Labeling only the first cluster
-                )
-                
-                p_str = "p < 0.001" if cluster['p_val'] < 0.001 else f"p = {cluster['p_val']:.3f}"
-                
-                mid_time = (cluster['start'] + cluster['end']) / 2.0
-                pos_mult = 0.02 if i % 2 == 0 else -0.02
-                ax.text(
-                    mid_time, text_y + pos_mult * (ymax - ymin),
-                    p_str, 
-                    ha='center', va='bottom', 
-                    fontsize=10, weight='bold', color="k"
-                )
-
-        ax.set_title(
-            self.make_full_title(title),
-            size=12,
-            weight=700,
-        )
-        ax.set_xlabel("Time (s)", size=12)
-        ax.set_ylabel("Decoding accuracy", size=12)
-        
-        # Ensure legend doesn't show duplicate entries
-        handles, labels = ax.get_legend_handles_labels()
-        by_label = dict(zip(labels, handles))
-        ax.legend(by_label.values(), by_label.keys(), loc="upper right")
-        
-        plt.tight_layout()
-
-        self.save_figure(fig, "decoding_accuracy", **save_kwargs)
-        plt.close()
 
     def plot_generalization_scores(self, df: pd.DataFrame, p_values=None, freq_label=None):
         
@@ -283,3 +206,203 @@ class FigureHandler:
         self.save_figure(fig, fig_stem, subject=subject, dpi=200)
 
         return angle_matrix
+    
+    def plot_rdm(self, rdm, items=None, rdm_type_str=None, subject=None, dir_override=None):
+        # fig = plot_rdms(rdm, title=f"{rdm_type_str} RDM {self._subject_label(subject)}", items=items)
+        fig = plt.figure(figsize=(5, 4))
+
+        sns.heatmap(
+            rdm,
+            xticklabels=items,
+            yticklabels=items,
+            annot=True,
+            cmap="viridis",
+            square=True,
+            cbar_kws={"label": "Dissimilarity"},
+            vmin=0,
+            vmax=np.max(rdm) if np.max(rdm) > 0 else 1
+            )
+        title = f"{rdm_type_str} RDM {self._subject_label(subject)}"
+        plt.title(title)
+        plt.tight_layout()
+
+        self.save_figure(fig, f"{rdm_type_str.lower()}_rdm", subject=subject, dpi=200, dir_override=dir_override)
+
+    def plot_rdm_over_time(self, rdm, times, words=None, subject=None, title=None, bin_size=0.1, bin_avg=True, dir_override=None):
+        if words is None:
+            words = ["arriba (U)", "abajo (D)", "derecha (R)", "izquierda (L)"]
+
+        # rmd.shape = (4, 4, n_times)
+        min_t, max_t = times.min(), times.max()
+        bin_edges = np.arange(min_t, max_t + bin_size, bin_size)
+
+        binned_rdms = []
+        bin_labels = []
+        for i in range(len(bin_edges) - 1):
+                start_t = bin_edges[i]
+                end_t = bin_edges[i+1]
+                
+                # Mask indices falling within the current 100ms window
+                mask = (times >= start_t) & (times < end_t)
+                
+                # Catch the final data point if it perfectly hits the upper edge
+                if i == len(bin_edges) - 2:
+                    mask = (times >= start_t) & (times <= max_t)
+
+                if np.any(mask):
+                    # Average along the time dimension (axis=2)
+                    if bin_avg:
+                        bin_rdm = np.mean(rdm[:, :, mask], axis=2)
+                    else:
+                        first_idx_in_bin = np.where(mask)[0][0]
+                        bin_rdm = rdm[:, :, first_idx_in_bin]
+                    binned_rdms.append(bin_rdm)
+                    # Format label as milliseconds (e.g., "0-100 ms")
+                    bin_labels.append(f"[{start_t*1000:.0f}; {end_t*1000:.0f}] ms")
+        
+        n_bins = len(binned_rdms)
+        cols = 8
+        rows = int(np.ceil(n_bins / cols))
+
+        # constrained_layout handles the global colorbar spacing nicely
+        fig, axes = plt.subplots(rows, cols, figsize=(cols * 4, rows * 4), constrained_layout=True)
+        axes = np.atleast_1d(axes).flatten() # Flatten in case of 1D array to iterate easily
+
+        # Find global max across all bins for consistent color scaling
+        vmax = np.max(binned_rdms) if np.max(binned_rdms) > 0 else 1.0
+        vmin = 0.0 
+
+        for i, (avg_rdm, label) in enumerate(zip(binned_rdms, bin_labels)):
+            ax = axes[i]
+            sns.heatmap(
+                avg_rdm,
+                ax=ax,
+                xticklabels=words,
+                yticklabels=words,
+                annot=True,
+                annot_kws={"size": 8}, # Reduced text size so 4x4 numbers fit in a grid
+                cmap="viridis",
+                square=True,
+                vmin=vmin,
+                vmax=vmax,
+                cbar=False # Turn off individual colorbars
+            )
+            ax.set_title(label, pad=10)
+        # to hide unused plots
+        for j in range(i + 1, len(axes)):
+            axes[j].axis('off')
+
+        sm = plt.cm.ScalarMappable(cmap="viridis", norm=plt.Normalize(vmin=vmin, vmax=vmax))
+        sm.set_array([])
+        cbar = fig.colorbar(sm, ax=axes, orientation='vertical', fraction=0.03, pad=0.02, aspect=30)
+        cbar.set_label("Dissimilarity", size=12)
+
+        safe_title = title.lower().replace(' ', '_') if title else "rdm"
+        self.save_figure(fig, safe_title, subject=subject, dpi=200, dir_override=dir_override)
+
+
+    # TODO: significant clusters for multiple score dataframes..?
+    def plot_scores(
+        self, 
+        data: Union[pd.DataFrame, List[pd.DataFrame]], 
+        curve_labels: Union[str, List[str]],
+        chance_level: float,
+        metric_name: str = "Decoding accuracy",
+        sig_clusters: Optional[List[Dict]] = None, 
+        freq_label: Optional[str] = None,
+        make_full_title: Optional[bool] = True,
+        dir_override: Optional[str] = None
+    ):
+        fig, ax = plt.subplots(1, figsize=(12, 6))
+
+        if isinstance(data, pd.DataFrame):
+            data = [data]
+        if isinstance(curve_labels, str):
+            curve_labels = [curve_labels]
+
+
+        subjects = data[0]['subject'].unique()
+        is_single_subject = len(subjects) == 1
+
+        if len(data) != len(curve_labels):
+            raise ValueError("The number of DataFrames must match the number of curve labels provided.")
+        
+        ax.axhline(y=chance_level, color="k", ls="--", label="Chance level")
+        ax.axvspan(self.config.stim_onset, self.config.stim_offset, color="gray", alpha=0.15, label="Cue Interval")
+
+        colors = sns.color_palette("tab10", n_colors=len(data))
+
+        for df, label, color in zip(data, curve_labels, colors):
+            sns.lineplot(
+                data=df, 
+                x="time", 
+                y="score", 
+                ax=ax,
+                lw=2, 
+                estimator="mean",
+                errorbar=("ci", 95), 
+                n_boot=1000,
+                color=color,
+                label=label
+            )
+
+        if is_single_subject:
+            subject_id = subjects[0]
+            scope_label = self._subject_label(subject_id)
+            title = f"{metric_name} Over Time({scope_label})"
+            save_kwargs = {"subject": subject_id}
+        else:
+            title = f"{metric_name} Over Time (Group Average)"
+            save_kwargs = {"group_str": "AVG"}
+
+        if freq_label is not None:
+            title += f" | {freq_label}"
+            save_kwargs["freq"] = freq_label
+
+        if sig_clusters:
+            ymin, ymax = ax.get_ylim()
+            
+            line_y = ymin + 0.05 * (ymax - ymin)  # 5% up from the bottom
+            text_y = ymin + 0.08 * (ymax - ymin)  # Above the line
+            
+            for i, cluster in enumerate(sig_clusters):
+                ax.plot(
+                    [cluster['start'], cluster['end']], [line_y, line_y], 
+                    color="k", lw=3.5, solid_capstyle='round',
+                    label="Significant cluster" if i == 0 else "" # Label only the first cluster
+                )
+                
+                p_str = "p < 0.001" if cluster['p_val'] < 0.001 else f"p = {cluster['p_val']:.3f}"
+                
+                mid_time = (cluster['start'] + cluster['end']) / 2.0
+                pos_mult = 0.02 if i % 2 == 0 else -0.02
+                ax.text(
+                    mid_time, text_y + pos_mult * (ymax - ymin),
+                    p_str, 
+                    ha='center', va='bottom', 
+                    fontsize=10, weight='bold', color="k"
+                )
+
+        ax.set_title(
+            self.make_full_title(title) if make_full_title else title,
+            size=12,
+            weight=700,
+        )
+        ax.set_xlabel("Time (s)", size=12)
+        ax.set_ylabel(metric_name, size=12)
+        
+        # Ensure legend doesn't show duplicate entries
+        handles, labels = ax.get_legend_handles_labels()
+        by_label = dict(zip(labels, handles))
+        ax.legend(by_label.values(), by_label.keys(), loc="upper right")
+        
+        plt.tight_layout()
+
+        save_filename = metric_name.lower().replace(" ", "_")
+        self.save_figure(fig, save_filename, dir_override=dir_override, **save_kwargs)
+        plt.close()
+
+    def plot_rdm_movie(self, rdm_list, times, subject=None, condition=None, dir_override=None):
+        movie = plot_rdms(rdm_list[::10], names=[f"t={t:.2f}" for t in times[::10]])
+        save_filename = f"{condition}_rdm_movie"
+        self.save_figure(movie, save_filename, subject=subject, dir_override=dir_override)
