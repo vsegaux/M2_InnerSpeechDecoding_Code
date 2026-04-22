@@ -35,9 +35,6 @@ class ResultsHandler:
         self.fig_handler.plot_generalization_scores(df, p_values=p_values, freq_label=freq_label)
 
     def plot_MNE_patterns(self, patterns, epochs, subject, clusters_and_pvals=None):
-        print("")
-        print(f"Pattern shape: {patterns.shape}")
-        input()
         # Patterns should be averaged over participants if clusters_and_pvals is not None
         #     Patterns shape can be:
         #         - (n_channels, n_times) for TIME, 2-class
