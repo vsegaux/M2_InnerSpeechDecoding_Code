@@ -56,3 +56,18 @@ def _to_serializable(value: Any) -> Any:
         return [_to_serializable(v) for v in value]
     return value
 
+def build_common_cfg_file(base_dir: Path | str, name: str, suffix: str, new_repo: str = "", create_dir: bool = True) -> Path:
+    folder = Path(base_dir)
+    if new_repo != "":
+        folder = folder / new_repo
+    if create_dir:
+        ensure_dir(str(folder))
+    return folder / f"{name}_{suffix}"
+
+def build_common_cfg_dir(base_dir: Path | str, new_repo: str = "", create_dir: bool = True) -> Path:
+    folder = Path(base_dir)
+    if new_repo != "":
+        folder = folder / new_repo
+    if create_dir:
+        ensure_dir(str(folder))
+    return folder

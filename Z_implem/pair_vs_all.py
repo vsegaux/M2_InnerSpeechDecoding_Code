@@ -1,0 +1,154 @@
+from handlers.config import Configuration
+from handlers.data import NietoDataLoader
+from handlers.analysis import AnalysisHandler
+from handlers.results import ResultsHandler
+import gc
+from tqdm import tqdm
+import argparse
+import pandas as pd
+import copy
+
+parser = argparse.ArgumentParser()
+parser.add_argument("cfg_path", type=str)
+
+args = parser.parse_args()
+
+print(f"Loading configuration file from file: {args.cfg_path}")
+base_config = Configuration.from_json(args.cfg_path)
+
+ove_pairs = ["PUD", "PUL", "PUR","PDL", "PDR", "PLR"]
+cov_pairs = ["IUD", "IUL", "IUR","IDL", "IDR", "ILR"]
+
+
+ove_dfs = []
+for run_idx, test_cond_ in enumerate(tqdm(ove_pairs, desc="Overt pairs loop")):
+    cur_conf = copy.deepcopy(base_config)
+    cur_conf.test_condition = test_cond_
+    cur_conf.recompute()
+
+    data_loader = NietoDataLoader(cur_conf)
+    analysis_class = AnalysisHandler(cur_conf)
+    results_class = ResultsHandler(cur_conf)
+
+    all_decoding_scores = []
+    all_generalization_scores = []
+    for subject in tqdm(cur_conf.subjects, desc=f"Subject loop", leave=False):
+        # epochs = data_loader.load_subject_epochs(subject, force_compute=True)
+        # times = epochs.times
+
+        # Decoding
+        subj_decoding_df = analysis_class.run_decoding(None, subject, is_generalizing=False, use_cache=True)
+        all_decoding_scores.append(subj_decoding_df)
+
+        # del epochs
+        # gc.collect()
+
+        if len(all_decoding_scores) == len(cur_conf.subjects):
+            # Decoding
+            full_decoding_df = pd.concat(all_decoding_scores, ignore_index=True)
+            ove_dfs.append(full_decoding_df)
+    del all_decoding_scores
+    del all_generalization_scores
+    del data_loader
+    del analysis_class
+    del results_class
+    gc.collect()
+
+cov_dfs = []
+for run_idx, test_cond_ in enumerate(tqdm(cov_pairs, desc="Covered pairs loop")):
+    cur_conf = copy.deepcopy(base_config)
+    cur_conf.test_condition = test_cond_
+    cur_conf.recompute()
+
+    data_loader = NietoDataLoader(cur_conf)
+    analysis_class = AnalysisHandler(cur_conf)
+    results_class = ResultsHandler(cur_conf)
+
+    all_decoding_scores = []
+    all_generalization_scores = []
+    for subject in tqdm(cur_conf.subjects, desc=f"Subject loop", leave=False):
+        # epochs = data_loader.load_subject_epochs(subject, force_compute=True)
+        # times = epochs.times
+
+        # Decoding
+        subj_decoding_df = analysis_class.run_decoding(None, subject, is_generalizing=False, use_cache=True)
+        all_decoding_scores.append(subj_decoding_df)
+
+        # del epochs
+        # gc.collect()
+
+        if len(all_decoding_scores) == len(cur_conf.subjects):
+            # Decoding
+            full_decoding_df = pd.concat(all_decoding_scores, ignore_index=True)
+            cov_dfs.append(full_decoding_df)
+
+    del all_decoding_scores
+    del all_generalization_scores
+    del data_loader
+    del analysis_class
+    del results_class
+    gc.collect()
+
+
+# Averaging both overt and covert DFs into one res DF for each:
+def average_score_dfs(df_list, new_condition_label):
+    combined_df = pd.concat(df_list, ignore_index=True)
+    
+    # working for ['subject', 'time'] or ['subject', 'time', 'freq']
+    group_cols = [col for col in combined_df.columns if col not in ['score', 'condition']]
+    
+    avg_df = combined_df.groupby(group_cols, as_index=False)['score'].mean()
+    
+    avg_df['condition'] = new_condition_label
+    
+    return avg_df
+
+ove_avg_dfs = average_score_dfs(ove_dfs, new_condition_label="Overt_AVG")
+cov_avg_dfs = average_score_dfs(cov_dfs, new_condition_label="Covert_AVG")
+
+print(f"Overt Average Shape: {ove_avg_dfs.shape}")
+print(f"Covert Average Shape: {cov_avg_dfs.shape}")
+
+# Display figures
+ove_cfg = copy.deepcopy(base_config)
+ove_cfg.test_condition = "PUDLR"
+ove_cfg.recompute(dir_override="SEP_TFR_pair_vs_all/PUDLR")
+print(ove_cfg.results_path)
+results_class = ResultsHandler(ove_cfg)
+if ove_cfg.test_type == "TFR_SEP":
+    unique_freqs = ove_avg_dfs["freq"].unique()
+    for freq in unique_freqs:
+        freq_df = ove_avg_dfs[ove_avg_dfs["freq"] == freq]
+        times, sig_clusters = results_class.get_decoding_time_significant_mask(freq_df, significance_level=0.05, chance_level=0.5)
+        results_class.plot_decoding_results(freq_df, sig_clusters=sig_clusters, freq_label=f"{freq}", chance_level=0.5)
+    
+    # avg for all frequencies
+    avg_dec_df = ove_avg_dfs.groupby(["subject", "time", "condition"], as_index=False)["score"].mean()
+    times, sig_clusters_avg = results_class.get_decoding_time_significant_mask(avg_dec_df, significance_level=0.05, chance_level=0.5)
+    results_class.plot_decoding_results(avg_dec_df, sig_clusters=sig_clusters_avg, freq_label="AVG_TFR", chance_level=0.5)
+
+else:
+    times, sig_clusters = results_class.get_decoding_time_significant_mask(ove_avg_dfs, significance_level=0.05, chance_level=0.5)
+    results_class.plot_decoding_results(ove_avg_dfs, sig_clusters=sig_clusters, chance_level=0.5)
+
+
+cov_cfg = copy.deepcopy(base_config)
+cov_cfg.test_condition = "IUDLR"
+cov_cfg.recompute(dir_override="SEP_TFR_pair_vs_all/IUDLR")
+print(cov_cfg.results_path)
+results_class = ResultsHandler(cov_cfg)
+if cov_cfg.test_type == "TFR_SEP":
+    unique_freqs = cov_avg_dfs["freq"].unique()
+    for freq in unique_freqs:
+        freq_df = cov_avg_dfs[cov_avg_dfs["freq"] == freq]
+        times, sig_clusters = results_class.get_decoding_time_significant_mask(freq_df, significance_level=0.05, chance_level=0.5)
+        results_class.plot_decoding_results(freq_df, sig_clusters=sig_clusters, freq_label=f"{freq}", chance_level=0.5)
+    
+    # avg for all frequencies
+    avg_dec_df = cov_avg_dfs.groupby(["subject", "time", "condition"], as_index=False)["score"].mean()
+    times, sig_clusters_avg = results_class.get_decoding_time_significant_mask(avg_dec_df, significance_level=0.05, chance_level=0.5)
+    results_class.plot_decoding_results(avg_dec_df, sig_clusters=sig_clusters_avg, freq_label="AVG_TFR", chance_level=0.5)
+
+else:
+    times, sig_clusters = results_class.get_decoding_time_significant_mask(cov_avg_dfs, significance_level=0.05, chance_level=0.5)
+    results_class.plot_decoding_results(cov_avg_dfs, sig_clusters=sig_clusters, chance_level=0.5)

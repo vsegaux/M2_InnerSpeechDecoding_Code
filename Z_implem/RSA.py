@@ -18,7 +18,30 @@ configs = list(Configuration.from_grid_json(args.cfg_path))
 
 # computing/loading 'reference' RDMs
 rdm_handler = RDMHandler(configs[0]) # Dirty hack, but saving them in a 'common' repository in the results folder
-ref_rdms = rdm_handler.get_reference_RDMs()
+orthographic_df, phonological_df, semantic_df, axis_df, visual_dfs = rdm_handler.get_reference_RDMs()
+print(f"Visual RDMs extracted: {len(visual_dfs)}")
+ref_rdms = []
+ref_rdms.append(orthographic_df)
+ref_rdms.append(semantic_df)
+ref_rdms.append(axis_df)
+ref_rdms.append(phonological_df)
+for i, visual_df in enumerate(visual_dfs):
+    if i>2:ref_rdms.append(visual_df)
+print(f"Reference RDMs (flattened): {len(ref_rdms)}")
+
+# ref_labels = [ "Visual_V1", "Visual_V2", "Visual_V4", "Visual_IT", "Visual_decoder"]
+ref_labels = ["Orthographic", "Semantic", "Axis", "Phonological", "Visual_IT", "Visual_decoder"]
+
+
+# triu_indices = np.triu_indices_from(semantic_df.to_numpy(dtype=float), k=1)
+# sem_flat = semantic_df.to_numpy(dtype=float)[triu_indices]
+# vis_flat = visual_dfs[-1].to_numpy(dtype=float)[triu_indices]
+# from scipy.stats import spearmanr
+# correlation, p_value = spearmanr(sem_flat, vis_flat)
+
+# print(f"Spearman correlation between Semantic and Visual Decoder RDMs: rho = {correlation:.4f} (p = {p_value:.4e})")
+# print(f"Semantic upper triangle values: {sem_flat}")
+# print(f"Visual upper triangle values: {vis_flat}")
 
 #################################################################################################################
 #################################################################################################################
@@ -78,7 +101,6 @@ decoding_covert_rdms, decoding_overt_rdms = rdm_handler.build_decoding_rdm(pair_
 #################################################################################################################
 
 # Comparing decoding RDMs
-ref_labels = ["Orthographic", "Semantic", "Axis", "Phonological"]
 dec_overt_comparison_dfs = []
 dec_covert_comparison_dfs = []
 eeg_overt_comparison_dfs = []

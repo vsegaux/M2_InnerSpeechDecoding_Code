@@ -27,9 +27,10 @@ class ResultsHandler:
         self.fig_handler = FigureHandler(config)
         sns.set_theme(style="ticks")
 
-    def plot_decoding_results(self, subj_df : pd.DataFrame, sig_clusters=None, freq_label=None):
-        chanve_lvl = 1.0 / self.config.num_class_per_test_cond[self.config.test_condition]
-        self.fig_handler.plot_scores(subj_df, curve_labels="Decoding Accuracy", metric_name="Decoding Accuracy", chance_level=chanve_lvl, sig_clusters=sig_clusters, freq_label=freq_label)
+    def plot_decoding_results(self, subj_df : pd.DataFrame, sig_clusters=None, freq_label=None, chance_level=None):
+        if chance_level is None:
+            chance_level = 1.0 / self.config.num_class_per_test_cond[self.config.test_condition]
+        self.fig_handler.plot_scores(subj_df, curve_labels="Decoding Accuracy", metric_name="Decoding Accuracy", chance_level=chance_level, sig_clusters=sig_clusters, freq_label=freq_label)
 
     def plot_generalization_results(self, df : pd.DataFrame, p_values=None, freq_label=None):
         self.fig_handler.plot_generalization_scores(df, p_values=p_values, freq_label=freq_label)
@@ -198,12 +199,13 @@ class ResultsHandler:
         scores_3d = np.array(scores_3d)
         return self._p_values_for_3D_array(scores_3d, 1.0 / self.config.num_class_per_test_cond[self.config.test_condition])
 
-    def get_decoding_time_significant_mask(self, group_df : pd.DataFrame, significance_level=0.05):
+    def get_decoding_time_significant_mask(self, group_df : pd.DataFrame, significance_level=0.05, chance_level=None):
         score_matrix = group_df.pivot(index="subject", columns="time", values="score").values
         times = group_df["time"].unique()
         times.sort()
         
-        chance_level = 1.0 / self.config.num_class_per_test_cond[self.config.test_condition]
+        if chance_level is None:
+            chance_level = 1.0 / self.config.num_class_per_test_cond[self.config.test_condition]
         
         X = score_matrix - chance_level
         

@@ -44,8 +44,14 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Configuration loop")):
 
                 # Generalization
                 results_class.plot_generalization_results(subj_generalization_df[subj_generalization_df["freq"] == freq], freq_label=freq)
+        else:
+            # Decoding
+            results_class.plot_decoding_results(subj_decoding_df)
 
-        del epochs
+            # Generalization
+            results_class.plot_generalization_results(subj_generalization_df)
+
+        # del epochs
         gc.collect()
 
         if len(all_decoding_scores) == len(cfg.subjects):
@@ -57,11 +63,17 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Configuration loop")):
 
             if cfg.test_type == "TFR_SEP":
                 unique_freqs = full_decoding_df["freq"].unique()
+                # freq_df_list = []
                 for freq in unique_freqs:
                     # Decoding
                     freq_df = full_decoding_df[full_decoding_df["freq"] == freq]
                     times, sig_clusters = results_class.get_decoding_time_significant_mask(freq_df, significance_level=0.05)
                     results_class.plot_decoding_results(freq_df, sig_clusters=sig_clusters, freq_label=f"{freq}")
+                    # freq_df_list.append(freq_df)
+                # results_class.fig_handler.plot_scores(freq_df_list,
+                #                                         curve_labels=[f"{key}" for key, val in cfg.tfr_freq_bands.items()],
+                #                                         chance_level=(1.0 / cfg.num_class_per_test_cond[cfg.test_condition]),
+                #                                         dir_override="IUDLR_TFR_same_fig")
 
                     # # Generalization
                     freq_generalization_df = full_generalization_df[full_generalization_df["freq"] == freq]

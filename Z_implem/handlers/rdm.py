@@ -101,6 +101,178 @@ class RDMHandler:
         # Convert each word to IPA / phonological string
         phon_strings = [epi.transliterate(w) for w in items]
         return self._build_rdm_from_strings(phon_strings, method="distance")
+    
+    def _pixel_overlap(self, image1, image2):
+        from PIL import Image
+        """
+        PO (pixel overlap) is defined as 1/np.srt(npixels) * np.sqrt(sum(intensity(pixel1) - intensity(pixel2))**2)
+        see also https://stackoverflow.com/questions/16068150/euclidean-distances-between-several-images-and-one-base-image
+        df = np.asarray(x - y)                # the difference between the images
+        dst = np.sqrt(np.sum(df**2, axis=1))  # their euclidean distances
+        """
+
+        # importing images in grayscale
+        img1 = np.asarray(Image.open(image1).convert("L")).astype(np.float32)
+        img2 = np.asarray(Image.open(image2).convert("L")).astype(np.float32)
+
+        # commuting the total number of pixels
+        npixels = img1.shape[0] * img1.shape[1]
+
+        # computing the average pixel overal
+        df = img1 - img2
+        PO = np.sqrt(np.sum(df**2)) / np.sqrt(npixels)
+
+        return(PO)
+    
+    def perimetricComplexity(self, image_file):
+        from PIL import Image, ImageChops, ImageStat
+        import itertools, functools
+        import math
+
+        """
+        Calculates perimetric complexity of an image,
+        based on the Pelli algorithm as described here:
+        http://www.mathematica-journal.com/2012/02/perimetric-complexity-of-binary-digital-images/
+        See the above link for a more detailed discussion of the offsets used below.
+        I've only tried this out on images with the contrast ramped up, so there's only black & white, no grey. 
+
+        Citation: D. G. Pelli, C. W. Burns, B. Farell, and D. C. Moore-Page,
+        “Feature Detection and Letter Identification,”
+        Vision Research, 46(28), 2006 pp. 4646-4674.
+        www.psych.nyu.edu/pelli/pubs/pelli2006letters.pdf.
+
+        args: image_file (str) path to image file.
+        """
+        img = Image.open(image_file)
+        
+        # See link above for description of these offsets. 
+        # Briefly, they represent various ways an image can be shifted by one pixel (up, up&right, right, right&down, etc.)
+        offsets1 = [x for x in itertools.product([-1,1,0], repeat=2) if x != (0,0)]
+        offsets2 = [x for x in offsets1 if abs(x[0]-x[1]) == 1]
+
+        # Get 1-pixel perimeter
+        offsets = []
+        offsets.append(img)
+        for x_offset, y_offset in offsets1:
+            offsets.append(ImageChops.offset(img, x_offset, y_offset))
+        composite = functools.reduce(lambda x,y: ImageChops.darker(x, y), offsets)
+        perimeter = ImageChops.subtract(img,composite)
+        perimeter = ImageChops.invert(perimeter)
+
+        # Thicken perimeter to 3 pixels
+        offsets = []
+        for x_offset, y_offset in offsets2:
+            offsets.append(ImageChops.offset(perimeter, x_offset, y_offset))
+        composite = functools.reduce(lambda x,y: ImageChops.darker(x, y), offsets)
+        composite = ImageChops.invert(composite)
+        perimeter = ImageStat.Stat(composite).sum[0]/(255*3) #adjusting for the fact that 255 is the max value in the RGB color system, and that we'd thickened the perimeter to 3 pixels
+
+        # Calculate ink area
+        img = ImageChops.invert(img)
+        inkArea = ImageStat.Stat(img).sum[0]/255 #adjusting for the fact that 255 is the max value in the RGB color system
+        PC = perimeter**2/(inkArea*4*math.pi)
+        
+        return(PC)
+
+    def _build_visual_rdm(self, picture_pathes):
+        from scipy.spatial.distance import correlation
+        import torch
+        import torchvision.transforms as transforms
+        from PIL import Image
+        import cornet # https://github.com/dicarlolab/CORnet
+
+        # loading a pretrained CorNet-S
+        model = cornet.cornet_s(pretrained=False)
+
+        # loading the manually downloaded weights from a local file
+        dir_override = build_common_cfg_dir(self.common_dir, new_repo="ref")
+        # Downloaded manually
+        checkpoint = torch.load(dir_override / "cornet_s.pth", map_location=torch.device("cpu"), weights_only=False)
+
+        # applying the weights to the model
+        model.load_state_dict(checkpoint["state_dict"])
+        model.to("cpu")
+        model.eval()
+
+        # defining image preprocessing
+        transform = transforms.Compose([
+            transforms.Resize((224, 224)),
+            transforms.ToTensor(),
+            transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+        ])
+
+        #  extracting the actual model
+        cornet_s = model.module
+
+        # defining layers of interest
+        layers = {
+            "V1": cornet_s.V1, 
+            "V2": cornet_s.V2, 
+            "V4": cornet_s.V4, 
+            "IT": cornet_s.IT, 
+            "decoder": cornet_s.decoder
+        }
+
+        # defining a function to extract embeddings at different layers
+        def extract_features(image_path, layers):
+            
+            img = Image.open(image_path).convert("RGB")
+            img_tensor = transform(img).unsqueeze(0).to("cuda" if torch.cuda.is_available() else "cpu")
+            
+            activations = {}
+
+            # defining hooks to extract features from specific layers
+            def get_activation(name):                
+                def hook(model, input, output):                    
+                    activations[name] = output.detach().cpu().flatten().numpy()                    
+                return hook
+
+            # list to store hooks for removal later
+            hooks = []
+            
+            for name, layer in layers.items():                
+                hook = layer.register_forward_hook(get_activation(name))
+                hooks.append(hook)
+
+            # forward pass through the model
+            with torch.no_grad():                
+                cornet_s(img_tensor)
+
+            # removing hooks to free memory
+            for hook in hooks:                
+                hook.remove()
+
+            # returning extracted features
+            return activations
+
+        # extracting embeddings for each image
+        # dictionary to store features per layer
+        features_per_layer = {layer: [] for layer in layers.keys()}
+
+        # reordering image list based on `splitted_list_of_items`
+        ordered_image_list = picture_pathes
+
+        # for image_name in image_list:
+        for image_path in ordered_image_list:
+            features = extract_features(image_path, layers)
+            for layer, embedding in features.items():
+                features_per_layer[layer].append(embedding)
+
+        n = len(picture_pathes)
+
+        # PC = [self.perimetricComplexity(path) for path in picture_pathes]
+        rdms = []
+        for layer, features in features_per_layer.items():
+            cur_rdm = np.zeros((n, n), dtype=float)
+            print(f"Computing RDM for layer: {layer}")
+            print(f"Features shape: {np.array(features).shape}")
+            for i in range(n):
+                for j in range(n):
+                    cur_rdm[i, j] = correlation(features[i], features[j])
+            np.fill_diagonal(cur_rdm, 0.0)
+            rdms.append(cur_rdm)
+
+        return rdms
 
     def get_reference_RDMs(self) -> tuple:
         try:
@@ -108,13 +280,18 @@ class RDMHandler:
             phonological_df = pd.read_csv(build_common_cfg_file(self.common_dir, "phonological", ".csv", new_repo="ref"), index_col=0)
             semantic_df = pd.read_csv(build_common_cfg_file(self.common_dir, "semantic", ".csv", new_repo="ref"), index_col=0)
             axis_df = pd.read_csv(build_common_cfg_file(self.common_dir, "axis", ".csv", new_repo="ref"), index_col=0)
-
+            visual_dfs = []
+            for i in range(5):
+                visual_df = pd.read_csv(build_common_cfg_file(self.common_dir, f"visual_{i}", ".csv", new_repo="ref"), index_col=0)
+                visual_dfs.append(visual_df)
             dir_override = build_common_cfg_dir(self.common_dir, new_repo="ref")
             self.fig_handler.plot_rdm(orthographic_df.to_numpy(dtype=float), items=self.words_es, rdm_type_str="Orthographic", dir_override=dir_override)
             self.fig_handler.plot_rdm(phonological_df.to_numpy(dtype=float), items=self.words_es, rdm_type_str="Phonological", dir_override=dir_override)
             self.fig_handler.plot_rdm(semantic_df.to_numpy(dtype=float), items=self.words_es, rdm_type_str="Semantic", dir_override=dir_override)
             self.fig_handler.plot_rdm(axis_df.to_numpy(dtype=float), items=self.words_es, rdm_type_str="Axis", dir_override=dir_override)
-            return orthographic_df, phonological_df, semantic_df, axis_df
+            for i, visual_df in enumerate(visual_dfs):
+                self.fig_handler.plot_rdm(visual_df.to_numpy(dtype=float), items=self.words_es, rdm_type_str=f"Visual_{i}", dir_override=dir_override)
+            return orthographic_df, phonological_df, semantic_df, axis_df, visual_dfs
         except FileNotFoundError:
             pass
 
@@ -123,24 +300,36 @@ class RDMHandler:
         semantic_rdm = self._build_semantic_rdm(self.words_es)
         axis_rdm = self._build_axis_rdm(self.axis_category)
 
+        common_dir = build_common_cfg_dir(self.common_dir, new_repo="ref")
+        image_paths = [f"{common_dir}/{word}.png" for word in self.words_en]
+        visual_rdms = self._build_visual_rdm(image_paths)
+
+        dir_override = build_common_cfg_dir(self.common_dir, new_repo="ref")
+        visual_dfs = []
+        for i, vis_rdm in enumerate(visual_rdms):
+            visual_df = pd.DataFrame(vis_rdm, index=self.words_es, columns=self.words_es)
+            visual_df.to_csv(build_common_cfg_file(self.common_dir, f"visual_{i}", ".csv", new_repo="ref"))
+            visual_dfs.append(visual_df)
+            self.fig_handler.plot_rdm(vis_rdm, items=self.words_es, rdm_type_str=f"Visual_{i}", dir_override=dir_override)
+
         orthographic_df = pd.DataFrame(orthographic_rdm, index=self.words_es, columns=self.words_es)
         phonological_df = pd.DataFrame(phonological_rdm, index=self.words_es, columns=self.words_es)
         semantic_df = pd.DataFrame(semantic_rdm, index=self.words_es, columns=self.words_es)
         axis_df = pd.DataFrame(axis_rdm, index=self.words_es, columns=self.words_es)
-
+        
         orthographic_df.to_csv(build_common_cfg_file(self.common_dir, "orthographic", ".csv", new_repo="ref"))
         phonological_df.to_csv(build_common_cfg_file(self.common_dir, "phonological", ".csv", new_repo="ref"))
         semantic_df.to_csv(build_common_cfg_file(self.common_dir, "semantic", ".csv", new_repo="ref"))
         axis_df.to_csv(build_common_cfg_file(self.common_dir, "axis", ".csv", new_repo="ref"))
-
-        dir_override = build_common_cfg_dir(self.common_dir, new_repo="ref")
+                
         self.fig_handler.plot_rdm(orthographic_rdm, items=self.words_es, rdm_type_str="Orthographic", dir_override=dir_override)
         self.fig_handler.plot_rdm(phonological_rdm, items=self.words_es, rdm_type_str="Phonological", dir_override=dir_override)
         self.fig_handler.plot_rdm(semantic_rdm, items=self.words_es, rdm_type_str="Semantic", dir_override=dir_override)
         self.fig_handler.plot_rdm(axis_rdm, items=self.words_es, rdm_type_str="Axis", dir_override=dir_override)
+        
 
-        return orthographic_df, phonological_df, semantic_df, axis_df
-    
+        return orthographic_df, phonological_df, semantic_df, axis_df, visual_dfs
+
     def get_res_fig_dir_override(self):
         return build_common_cfg_dir(self.common_dir, new_repo="fig")
 

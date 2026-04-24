@@ -52,7 +52,7 @@ class FigureHandler:
         figname_stem = self._build_figure_stem(stem, subject=subject, group_str=group_str)
         if freq is not None: figname_stem += f"_{freq}"
         save_dir = self._figures_dir() if dir_override is None else dir_override
-        path = save_dir / self._figure_name(figname_stem)
+        path = Path(save_dir) / Path(self._figure_name(figname_stem))
 
         fig.savefig(path, dpi=dpi, facecolor=facecolor, transparent=transparent)
 
@@ -220,7 +220,7 @@ class FigureHandler:
             square=True,
             cbar_kws={"label": "Dissimilarity"},
             vmin=0,
-            vmax=np.max(rdm) if np.max(rdm) > 0 else 1
+            vmax=1 # np.max(rdm) if np.max(rdm) > 0 else 1
             )
         title = f"{rdm_type_str} RDM {self._subject_label(subject)}"
         plt.title(title)

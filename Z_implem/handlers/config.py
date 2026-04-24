@@ -20,7 +20,7 @@ class Configuration:
 
     t_start: float = -0.5
     t_end: float = 3.0
-    baseline: Optional[Tuple[float, float]] = (-0.2, 0) # Early baseline is very noisy
+    baseline: Optional[Tuple[float, float]] = (-0.3, -0.1) # Early baseline is very noisy
     avg_n_trials: Optional[int] = None
     ds_rate_avg: Optional[int] = None # Final downsampling rate, obtained by averaging appropriatly over times
     ds_decim: Optional[int] = 2 # For speed
@@ -165,6 +165,12 @@ class Configuration:
         
         lines.append(footer)
         return "\n".join(lines)
+    
+    def recompute(self, dir_override=None):
+        self.results_path = self.results_path.parent / f"{self.test_condition}_{self.test_type}"
+        if dir_override is not None:
+            self.results_path = self.results_path.parent / dir_override
+        ensure_dir(self.results_path)
 
     @staticmethod
     def from_json(file_path: str):
