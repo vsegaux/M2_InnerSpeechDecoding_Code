@@ -120,10 +120,6 @@ class NietoDataLoader:
             combined_epochs = self._update_events(combined_epochs, combined_events)
         del combined_events
 
-        if self.config.avg_n_trials is not None and load_epochs:
-            if self.config.DBG: print(f"\nAveraging trials ({self.config.avg_n_trials}) for subj-{subject_id}")
-            combined_epochs = self._average_n_trials(combined_epochs, self.config.avg_n_trials)
-
         if load_epochs:
             combined_epochs = self._get_condition_epochs(combined_epochs)
         # Dropping bad epochs this late to prevent them from impacting events
@@ -144,6 +140,9 @@ class NietoDataLoader:
         else:
             combined_epochs = combined_epochs.apply_baseline(baseline=self.config.baseline, verbose=self.config.DBG)
             
+        if self.config.avg_n_trials is not None and load_epochs:
+            if self.config.DBG: print(f"\nAveraging trials ({self.config.avg_n_trials}) for subj-{subject_id}")
+            combined_epochs = self._average_n_trials(combined_epochs, self.config.avg_n_trials)
 
         if self.config.DBG: print(f"\nCropping from {self.config.t_start}s to {self.config.t_end}s for subj-{subject_id}")
         combined_epochs = self._crop(combined_epochs)
@@ -239,7 +238,11 @@ class NietoDataLoader:
             
             n_trials = data.shape[0]
             n_new_bins = math.ceil(n_trials / n_combine)
-            
+
+            if n_new_bins < 4:
+                n_new_bins = 4
+                print(f"WARNING: Not enough trials to create 4 bins (event:{event_val}, n_trials: {n_trials}, n_new_bins: {n_new_bins})")
+
             data_packs = np.array_split(data, n_new_bins, axis=0) # might be less than n_combine in each, but the whole array is used
             averaged_bin = np.stack([np.mean(b, axis=0) for b in data_packs])
             all_averaged_data.append(averaged_bin)
@@ -257,14 +260,26 @@ class NietoDataLoader:
         final_events = np.concatenate(all_new_events, axis=0)
         final_events[:, 0] = np.arange(len(final_events)) # timestamps are simply given as an order, should work...?
         
-        averaged_epochs = mne.EpochsArray(
-            final_data, 
-            epochs.info, 
-            events=final_events, 
-            tmin=epochs.tmin, 
-            event_id=epochs.event_id,
-            verbose=False
-        )
+        if self.config.test_type == "TIME":
+            averaged_epochs = mne.EpochsArray(
+                final_data, 
+                epochs.info, 
+                events=final_events, 
+                tmin=epochs.tmin, 
+                event_id=epochs.event_id,
+                verbose=False
+            )
+        else: # TFR
+            averaged_epochs = mne.time_frequency.EpochsTFRArray(
+                info=epochs.info,
+                data=final_data,
+                times=epochs.times,
+                freqs=epochs.freqs,
+                comment="Trial Averaged Frequency Bands",
+                method=epochs.method,
+                events=final_events,
+                event_id=epochs.event_id,
+            )
 
         del final_data
         del final_events

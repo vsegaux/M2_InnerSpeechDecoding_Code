@@ -172,12 +172,36 @@ class FigureHandler:
         save_kwargs = {"subject": subject}
 
         self.save_figure(evoked_figure, "mne_patterns", facecolor="white", transparent=False, **save_kwargs)
+
+    def plot_mne_hist(self, patterns_iter, condition_names, subject=None, bins=50):
+        fig, ax = plt.subplots(figsize=(10, 6))
+
+        for idx, condition_data in enumerate(patterns_iter):
+            cond_name = condition_names[idx]
+            
+            flat_patterns = condition_data.flatten()
+            
+            ax.hist(flat_patterns, bins=bins, alpha=0.6, label=str(cond_name))
+
+        title_str = self.make_full_title(f"MNE Patterns Distribution {self._subject_label(subject)}")
+            
+        ax.set_title(title_str)
+        ax.set_xlabel("Pattern Weights")
+        ax.set_ylabel("Count")
+        ax.legend()
+        ax.grid(axis='y', alpha=0.3)
+        fig.tight_layout()
+
+        save_kwargs = {"subject": subject}
+        self.save_figure(fig, "mne_patterns_hist", facecolor="white", transparent=False, **save_kwargs)
         
-    def plot_angle_matrix(self, angle_matrix, times, subject, p_values=None):
+        plt.close(fig)
+        
+    def plot_similarity_matrix(self, cosine_matrix, times, subject, name="cosine_similarity", p_values=None):
         x_ticks_extent = times[[0, -1, 0, -1]]
         fig, ax = plt.subplots(1, figsize=[12, 9])
         im = ax.imshow(
-            angle_matrix,
+            cosine_matrix,
             interpolation="lanczos",
             origin="lower",
             extent=x_ticks_extent,
@@ -192,7 +216,7 @@ class FigureHandler:
         ax.axvline(self.config.stim_offset, color="k")
         # ax.axline((self.config.stim_offset, self.config.stim_offset), slope=1, color="k")
 
-        title_stem = f"Rotation Angle Matrix ({self._subject_label(subject)})"
+        title_stem = f"{name.replace('_', ' ').title()} Matrix ({self._subject_label(subject)})"
         ax.set_title(self.make_full_title(title_stem), fontweight="bold")
 
         if p_values is not None:
@@ -200,13 +224,13 @@ class FigureHandler:
             ax.contour(times, times, significant_mask, colors="black", linewidths=1)
 
         cbar = plt.colorbar(im, ax=ax)
-        cbar.set_label("Rotation angle (degrees)")
+        cbar.set_label(name.replace('_', ' ').title())
         plt.tight_layout()
-        fig_stem = f"rotation_angles"
+        fig_stem = f"{name}"
         self.save_figure(fig, fig_stem, subject=subject, dpi=200)
 
-        return angle_matrix
-    
+        return cosine_matrix
+
     def plot_rdm(self, rdm, items=None, rdm_type_str=None, subject=None, dir_override=None):
         # fig = plot_rdms(rdm, title=f"{rdm_type_str} RDM {self._subject_label(subject)}", items=items)
         fig = plt.figure(figsize=(5, 4))

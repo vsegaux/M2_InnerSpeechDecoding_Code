@@ -115,8 +115,25 @@ class ResultsHandler:
 
             self.fig_handler.plot_MNE_patterns(mne_obj, plot_times, joint_kwargs, mask, mask_params, subject)
 
-    def plot_angle_matrix(self, angle_matrix, times, subject, p_values=None):
-        self.fig_handler.plot_angle_matrix(angle_matrix, times, subject, p_values=p_values)
+    def plot_pattern_hist(self, patterns, epochs, subject=None, bins=50):
+            import numpy as np
+            from sklearn.preprocessing import LabelEncoder
+
+            # Standardize the shape to always iterate over a conditions dimension
+            if self.config.num_class_per_test_cond[self.config.test_condition] == 2:
+                patterns_iter = patterns[np.newaxis, ...]
+                condition_names = [self.config.test_condition]
+            else:
+                patterns_iter = patterns
+                le = LabelEncoder()
+                events_ = le.fit_transform(epochs.events[:, -1])
+                inv_event_id = {v: k for k, v in epochs.event_id.items()}
+                condition_names = [inv_event_id[code] for code in le.classes_]
+            
+            self.fig_handler.plot_mne_hist(patterns_iter, condition_names, bins=bins, subject=subject)
+
+    def plot_similarity_matrix(self, cosine_matrix, times, subject, name="cosine_similarity", p_values=None):
+        self.fig_handler.plot_similarity_matrix(cosine_matrix, times, subject, name=name, p_values=p_values)
 
 
     def _p_values_for_3D_array(self, X, chance_level):
@@ -629,14 +646,14 @@ class ResultsHandler:
         self._save_auxiliary_data(avg_patterns, "sensor_contrib_MNE_patterns", group_str="AVERAGE")
    
 
-    def get_rotation_angle_matrix(self, patterns, times, subject, band_name=None):
+    def get_cosine_similarity_matrix(self, patterns):
         # Credits: https://github.com/TheNeuromancer/CoefficientGeometry/blob/main/standalone_functions.py L168
         # """
         # Compute cosine distance between each pair of patterns,
         # Parameters:
         # - patterns: array of shape (n_sensors, n_times)
         # Returns:
-        # - angle_matrix: rotation angles between each pair of patterns
+        # - cosine_matrix: cosine similarities between each pair of patterns
         # """
 
         # Setting patterns shape to (n_times, n_sensors), since computed patterns are (n_sensors, n_times) initially
@@ -644,20 +661,41 @@ class ResultsHandler:
 
         if patterns.ndim == 2:
             n_times, n_sensors = patterns.shape
-            n_classes = 2
         else:
             raise ValueError("patterns with more than 2 dimensions not supported yet.")
 
-        angle_matrix = np.zeros((n_times, n_times))
+        cosine_matrix = np.zeros((n_times, n_times))
         for t1 in range(n_times):
             w1 = patterns[t1]
             for t2 in range(n_times):
                 w2 = patterns[t2]           
                 cos_dist = cosine(w1, w2)
                 angle = np.arccos(1 - cos_dist)
-                angle_matrix[t1, t2] = np.degrees(angle)
+                cosine_matrix[t1, t2] = np.degrees(angle)
 
-        return angle_matrix
+        return cosine_matrix
+    
+    def get_spearman_similarity_matrix(self, patterns):
+        # Setting patterns shape to (n_times, n_sensors), since computed patterns are (n_sensors, n_times) initially
+        patterns = patterns.T
+
+        if patterns.ndim != 2:
+            raise ValueError("patterns with more than 2 dimensions not supported yet.")
+
+        # spearman_matrix_slow = np.zeros((n_times, n_times))
+        # for t1 in range(n_times):
+        #     w1 = patterns[t1]
+        #     for t2 in range(n_times):
+        #         w2 = patterns[t2]
+        #         spearman_corr = scipy.stats.spearmanr(w1, w2)[0]
+        #         spearman_matrix_slow[t1, t2] = spearman_corr
+            
+        spearman_matrix_fast = scipy.stats.spearmanr(patterns, axis=1)
+        spearman_matrix_fast = spearman_matrix_fast.statistic
+
+        # print(f"Diff: {np.max(np.abs(spearman_matrix_slow - spearman_matrix_fast))}") -> 0.0
+
+        return spearman_matrix_fast
 
     def save_sensor_contrib_fig(self, scores, epochs, subject):
         evoked_scores = mne.EvokedArray(

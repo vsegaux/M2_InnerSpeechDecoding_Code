@@ -148,7 +148,7 @@ class Configuration:
 
         self.res_folder_name_base = self._build_short_parametric_path()
         self.parametric_path = self._build_full_parametric_path()
-        self.results_path = Path(self.results_path, self.data_type or "", self.res_folder_name_base)
+        self.results_path = Path(self.results_path, self.data_type or "", self.res_folder_name_base, self.parametric_path)
         if self.DBG: print(f"\nCreating result folder: {self.results_path}")
         ensure_dir(self.results_path)
         self.to_json(self.results_path / "config.json")
@@ -167,9 +167,12 @@ class Configuration:
         return "\n".join(lines)
     
     def recompute(self, dir_override=None):
-        self.results_path = self.results_path.parent / f"{self.test_condition}_{self.test_type}"
+        self.res_folder_name_base = self._build_short_parametric_path()
+        self.parametric_path = self._build_full_parametric_path()
+        self.results_path = Path(self.results_path.parent.parent, self.res_folder_name_base, self.parametric_path)
+        # self.results_path = self.results_path.parent / f"{self.test_condition}_{self.test_type}"
         if dir_override is not None:
-            self.results_path = self.results_path.parent / dir_override
+            self.results_path = self.results_path.parent.parent / dir_override
         ensure_dir(self.results_path)
 
     @staticmethod
