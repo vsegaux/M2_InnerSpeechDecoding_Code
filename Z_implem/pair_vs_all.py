@@ -19,6 +19,8 @@ base_config = Configuration.from_json(args.cfg_path)
 ove_pairs = ["PUD", "PUL", "PUR","PDL", "PDR", "PLR"]
 cov_pairs = ["IUD", "IUL", "IUR","IDL", "IDR", "ILR"]
 
+res_folder_override = "pairs2global"
+
 
 ove_dfs = []
 for run_idx, test_cond_ in enumerate(tqdm(ove_pairs, desc="Overt pairs loop")):
@@ -112,7 +114,7 @@ print(f"Covert Average Shape: {cov_avg_dfs.shape}")
 # Display figures
 ove_cfg = copy.deepcopy(base_config)
 ove_cfg.test_condition = "PUDLR"
-ove_cfg.recompute(dir_override="SEP_TFR_pair_vs_all/PUDLR")
+ove_cfg.recompute(dir_override=f"{res_folder_override}/PUDLR_{base_config.test_type}")
 print(ove_cfg.results_path)
 results_class = ResultsHandler(ove_cfg)
 if ove_cfg.test_type == "TFR_SEP":
@@ -134,7 +136,7 @@ else:
 
 cov_cfg = copy.deepcopy(base_config)
 cov_cfg.test_condition = "IUDLR"
-cov_cfg.recompute(dir_override="SEP_TFR_pair_vs_all/IUDLR")
+cov_cfg.recompute(dir_override=f"{res_folder_override}/IUDLR_{base_config.test_type}")
 print(cov_cfg.results_path)
 results_class = ResultsHandler(cov_cfg)
 if cov_cfg.test_type == "TFR_SEP":
