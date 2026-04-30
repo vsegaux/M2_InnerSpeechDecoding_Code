@@ -7,7 +7,7 @@ from tqdm import tqdm
 import argparse
 import pandas as pd
 
-do_generalize = False
+do_generalize = True
 
 parser = argparse.ArgumentParser()
 parser.add_argument("cfg_path", type=str)
@@ -44,14 +44,14 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Configuration loop")):
             unique_freqs = subj_decoding_df["freq"].unique()
             for freq in unique_freqs:
                 # Decoding
-                results_class.plot_decoding_results(subj_decoding_df[subj_decoding_df["freq"] == freq], freq_label=freq)
+                results_class.plot_scores_over_time(subj_decoding_df[subj_decoding_df["freq"] == freq], freq_label=freq)
 
                 # Generalization
                 if do_generalize:
                     results_class.plot_generalization_results(subj_generalization_df[subj_generalization_df["freq"] == freq], freq_label=freq)
         else:
             # Decoding
-            results_class.plot_decoding_results(subj_decoding_df)
+            results_class.plot_scores_over_time(subj_decoding_df)
 
             # Generalization
             if do_generalize:
@@ -76,7 +76,7 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Configuration loop")):
                     # Decoding
                     freq_df = full_decoding_df[full_decoding_df["freq"] == freq]
                     times, sig_clusters = results_class.get_decoding_time_significant_mask(freq_df, significance_level=0.05)
-                    results_class.plot_decoding_results(freq_df, sig_clusters=sig_clusters, freq_label=f"{freq}")
+                    results_class.plot_scores_over_time(freq_df, sig_clusters=sig_clusters, freq_label=f"{freq}")
                     # freq_df_list.append(freq_df)
                 # results_class.fig_handler.plot_scores(freq_df_list,
                 #                                         curve_labels=[f"{key}" for key, val in cfg.tfr_freq_bands.items()],
@@ -93,7 +93,7 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Configuration loop")):
                 # avg for all frequencies -- Decoding
                 avg_dec_df = full_decoding_df.groupby(["subject", "time", "condition"], as_index=False)["score"].mean()
                 times, sig_clusters_avg = results_class.get_decoding_time_significant_mask(avg_dec_df, significance_level=0.05)
-                results_class.plot_decoding_results(avg_dec_df, sig_clusters=sig_clusters_avg, freq_label="AVG_TFR")
+                results_class.plot_scores_over_time(avg_dec_df, sig_clusters=sig_clusters_avg, freq_label="AVG_TFR")
 
                 # avg for all frequencies -- Generalization
                 if do_generalize:
@@ -104,7 +104,7 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Configuration loop")):
             else:
                 # Decoding
                 times, sig_clusters = results_class.get_decoding_time_significant_mask(full_decoding_df, significance_level=0.05)
-                results_class.plot_decoding_results(full_decoding_df, sig_clusters=sig_clusters)
+                results_class.plot_scores_over_time(full_decoding_df, sig_clusters=sig_clusters)
 
                 # Generalization
                 if do_generalize:
