@@ -207,6 +207,7 @@ class ResultsHandler:
         cluster_forming_p_threshold = 0.05 # TODO: change that?
         degrees_of_freedom = X.shape[0] - 1
         t_thresh = scipy.stats.t.ppf(1 - cluster_forming_p_threshold, df=degrees_of_freedom)
+        # threshold_tfce = dict(start=0, step=0.1)
         t_obs, clusters, cluster_p_values, H0 = mne.stats.permutation_cluster_1samp_test(
             X, 
             n_permutations=10000,
@@ -836,8 +837,8 @@ class ResultsHandler:
             for t2 in range(n_times):
                 w2 = patterns[t2]           
                 cos_dist = cosine(w1, w2)
-                angle = np.arccos(1 - cos_dist)
-                cosine_matrix[t1, t2] = np.degrees(angle)
+                # angle = np.arccos(1 - cos_dist)
+                cosine_matrix[t1, t2] = 1 - cos_dist # np.degrees(angle) # 
 
         return cosine_matrix
     

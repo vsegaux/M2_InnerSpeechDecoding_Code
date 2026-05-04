@@ -61,15 +61,15 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Configuration loop")):
                 for sub_idx, subject in enumerate(cfg.subjects):
                     cosine_matrix = results_class.get_cosine_similarity_matrix(all_patterns[sub_idx])
                     # results_class.plot_similarity_matrix(cosine_matrix, epochs.times, subject, name="cosine_similarity")
-                    
+
                     # spearman_matrix = results_class.get_spearman_similarity_matrix(all_patterns[sub_idx])
                     # results_class.plot_similarity_matrix(spearman_matrix, epochs.times, subject, name="spearman_similarity")
                     all_co_matrixes.append(cosine_matrix)
                     # all_sp_matrixes.append(spearman_matrix)
 
                 all_co_matrixes = np.asarray(all_co_matrixes)
-                p_values = results_class._p_values_for_3D_array(all_co_matrixes, chance_level=90.0) # chance-level is 90 degrees (random unrelated patterns as per Desbordes et al. 2026)
-                results_class.plot_similarity_matrix(np.mean(all_co_matrixes, axis=0), epochs.times, "AVG", name="cosine_similarity", p_values=p_values, chance_level=90.0)
+                p_values = results_class._p_values_for_3D_array(all_co_matrixes, chance_level=0.0)
+                results_class.plot_similarity_matrix(np.mean(all_co_matrixes, axis=0), epochs.times, "AVG", name="cosine_similarity", p_values=p_values, chance_level=0.0)
 
                 # all_sp_matrixes = np.asarray(all_sp_matrixes)
                 # p_values = results_class._p_values_for_3D_array(all_sp_matrixes, chance_level=0.0)
