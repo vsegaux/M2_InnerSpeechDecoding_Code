@@ -209,7 +209,7 @@ class ResultsHandler:
         t_thresh = scipy.stats.t.ppf(1 - cluster_forming_p_threshold, df=degrees_of_freedom)
         t_obs, clusters, cluster_p_values, H0 = mne.stats.permutation_cluster_1samp_test(
             X, 
-            n_permutations=1000,
+            n_permutations=10000,
             threshold=t_thresh,
             tail=1, # greater than chance only
             n_jobs=-1,
