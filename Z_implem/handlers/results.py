@@ -27,10 +27,10 @@ class ResultsHandler:
         self.fig_handler = FigureHandler(config)
         sns.set_theme(style="ticks")
 
-    def plot_decoding_results(self, subj_df : pd.DataFrame, sig_clusters=None, freq_label=None, chance_level=None):
+    def plot_scores_over_time(self, subj_df : pd.DataFrame, curve_labels="Decoding Accuracy (AUC)", metric_name="Decoding Accuracy (AUC)", sig_clusters=None, freq_label=None, chance_level=None):
         if chance_level is None:
             chance_level = 1.0 / self.config.num_class_per_test_cond[self.config.test_condition]
-        self.fig_handler.plot_scores(subj_df, curve_labels="Decoding Accuracy", metric_name="Decoding Accuracy", chance_level=chance_level, sig_clusters=sig_clusters, freq_label=freq_label)
+        self.fig_handler.plot_scores(subj_df, curve_labels=curve_labels, metric_name=metric_name, chance_level=chance_level, sig_clusters=sig_clusters, freq_label=freq_label)
 
     def plot_generalization_results(self, df : pd.DataFrame, p_values=None, freq_label=None):
         self.fig_handler.plot_generalization_scores(df, p_values=p_values, freq_label=freq_label)
@@ -68,6 +68,7 @@ class ResultsHandler:
 
         for idx, condition_data in enumerate(patterns_iter):
             cond_name = condition_names[idx]
+            cond_name = cond_name.split('/')[-1] if '/' in cond_name else cond_name
 
             if condition_data.ndim == 3: # TFR
                 # TODO: display for each freq band, ideally on the same plot
@@ -113,7 +114,7 @@ class ResultsHandler:
             with mne.use_log_level('WARNING'):
                 mne_obj = mne.EvokedArray(evoked_data, epochs.info, tmin=epochs.times[0])
 
-            self.fig_handler.plot_MNE_patterns(mne_obj, plot_times, joint_kwargs, mask, mask_params, subject)
+            self.fig_handler.plot_MNE_patterns(mne_obj, plot_times, joint_kwargs, mask, mask_params, subject, cond_name=cond_name)
 
     def plot_pattern_hist(self, patterns, epochs, subject=None, bins=50):
             import numpy as np
@@ -129,8 +130,18 @@ class ResultsHandler:
                 events_ = le.fit_transform(epochs.events[:, -1])
                 inv_event_id = {v: k for k, v in epochs.event_id.items()}
                 condition_names = [inv_event_id[code] for code in le.classes_]
-            
-            self.fig_handler.plot_mne_hist(patterns_iter, condition_names, bins=bins, subject=subject)
+
+            # print(patterns_iter.shape) # condition, sensor, time
+
+            time_baseline_start_idx = np.searchsorted(epochs.times, self.config.baseline[0])
+            time_baseline_end_idx = np.searchsorted(epochs.times, self.config.baseline[1])
+            time_stim_onset_idx = np.searchsorted(epochs.times, self.config.stim_onset)
+            baseline_patterns = patterns_iter[:, :, time_baseline_start_idx:time_baseline_end_idx]
+            sensor_patterns = patterns_iter[:, :, time_stim_onset_idx::]
+
+            # self.fig_handler.plot_mne_hist(patterns_iter, condition_names, bins=bins, subject=subject)
+            self.fig_handler.plot_mne_hist(baseline_patterns, condition_names, bins=bins, subject=subject, is_baseline=True)
+            self.fig_handler.plot_mne_hist(sensor_patterns, condition_names, bins=bins, subject=subject, is_baseline=False)
 
     def plot_similarity_matrix(self, cosine_matrix, times, subject, name="cosine_similarity", p_values=None):
         self.fig_handler.plot_similarity_matrix(cosine_matrix, times, subject, name=name, p_values=p_values)
@@ -174,7 +185,7 @@ class ResultsHandler:
             X = np.swapaxes(condition_data, 2, 1)
 
             # sanity check
-            print("X shape:", X.shape)
+            # print("X shape:", X.shape)
 
             # defining sensor's adjacency
             sensor_adjacency, ch_names = find_ch_adjacency(info=epochs.info, ch_type="eeg")
@@ -568,7 +579,9 @@ class ResultsHandler:
             if self.config.DBG: print("Recovering envelop from real+imaginary data")
             real_part = patterns[:, :n_expected_chans, ...] if len(patterns.shape) > 2 else patterns[:n_expected_chans, ...]
             imag_part = patterns[:, n_expected_chans:, ...] if len(patterns.shape) > 2 else patterns[n_expected_chans:, ...]
-            patterns = np.sqrt(real_part**2 + imag_part**2) # still in sensor space
+            patterns_magnitude  = np.sqrt(real_part**2 + imag_part**2)
+            pattern_phase = np.arctan2(imag_part, real_part)
+            patterns = patterns_magnitude
         
         if self.config.DBG: print(f"Final patterns shape: {patterns.shape}")
 
@@ -645,6 +658,192 @@ class ResultsHandler:
         self.fig_handler.save_figure(evoked_figure, "sensor_contrib_patterns", group_str="AVERAGE", dpi=200)
         self._save_auxiliary_data(avg_patterns, "sensor_contrib_MNE_patterns", group_str="AVERAGE")
    
+
+    def focus_on_decision_subspace(self,
+        subject_patterns: np.ndarray,
+        times: np.ndarray,
+        alpha: float = 0.05, # Desbordes 2026
+        correction: str | None = 'fdr', # Desbordes 2026
+        return_indices: bool = False,
+    ):
+        # https://github.com/TheNeuromancer/CoefficientGeometry/blob/main/standalone_functions.py#L7
+        from scipy.stats import ttest_rel
+        from statsmodels.stats.multitest import fdrcorrection
+        """
+        Standalone helper to select sensors ("decision subspace") and return patterns restricted
+        to those sensors. Average patterns per subject are compared before and after the baseline
+        with paired t-test across subjects. Only sensors with significant difference are kept.
+
+        Parameters
+        ----------
+        subject_patterns : np.ndarray
+            3D array of shape (n_subjects, n_times, n_sensors).
+        alpha : float
+            Significance threshold.
+        correction : {None, "fdr", "bonferroni"}
+            Multiple-comparison correction across sensors.
+        return_indices : bool
+            If True, also return selected sensor indices (and corrected p-values).
+
+        Returns
+        -------
+        focused_patterns : np.ndarray
+            Array of shape (n_subjects, n_times, n_selected_sensors).
+        (optional) selected_idx : np.ndarray
+            1D int array of selected sensor indices.
+        (optional) pvals_corr : np.ndarray
+            1D float array of p-values (corrected if correction is not None).
+        """
+        x = np.asarray(subject_patterns)
+        if x.ndim != 3:
+            raise ValueError(f"`subject_patterns` must be 3D (subjects, times, sensors), got shape {x.shape}.")
+        
+        # input shape is actually (n_subjects, n_sensors, n_times), transposing it:
+        x = x.transpose(0, 2, 1)
+
+        time_baseline_start_idx = np.searchsorted(times, self.config.baseline[0])
+        time_baseline_end_idx = np.searchsorted(times, self.config.baseline[1])
+        time_stim_onset_idx = np.searchsorted(times, self.config.stim_onset)
+
+        n_subjects, n_times, n_sensors = x.shape
+        if n_subjects < 2:
+            raise ValueError("Paired t-test across subjects requires at least 2 subjects.")
+        # if not isinstance(t_baseline, (int, np.integer)):
+        #     raise TypeError(f"`t_baseline` must be an int, got {type(t_baseline).__name__}.")
+        # if not (1 <= t_baseline < n_times):
+        #     raise ValueError(f"`t_baseline` must satisfy 1 <= t_baseline < n_times. Got {t_baseline}, n_times={n_times}.")
+
+        # --- Selection rule (as given) ---
+        baseline_avg = x[:, time_baseline_start_idx:time_baseline_end_idx, :].mean(axis=1)  # (subjects, sensors)
+        sensor_avgs = x[:, time_stim_onset_idx::, :].mean(axis=1)  # (subjects, sensors)
+
+        # Paired t-test across subjects
+        t_vals, pvals = ttest_rel(sensor_avgs, baseline_avg, axis=0, nan_policy="omit")
+        # Replace NaNs with non-significant p=1.0
+        pvals = np.where(np.isfinite(pvals), pvals, 1.0)
+
+        # --- Multiple comparisons ---
+        if correction is None:
+            pvals_corr = pvals
+            passed = pvals_corr <= alpha
+
+        elif correction.lower() == "bonferroni":
+            pvals_corr = pvals  # keep raw p-values; threshold changes
+            passed = pvals <= (alpha / n_sensors)
+
+        elif correction.lower() == "fdr":
+            passed, pvals_corr = fdrcorrection(pvals, alpha=alpha)
+
+        else:
+            raise ValueError("`correction` must be one of: None, 'fdr', 'bonferroni'.")
+
+        selected_idx = np.where(passed)[0]
+
+        if selected_idx.size == 0:
+            # warn and return empty array with correct shape
+            print("No sensors selected (empty decision subspace). "
+                "Try alpha=0.1, correction=None, or verify patterns differ from baseline.")
+            focused = x[..., :0]
+            return (focused, selected_idx, pvals_corr) if return_indices else focused
+
+        focused = x[..., selected_idx]
+
+        print(f"\nInput shape: {x.shape}, Focused shape: {focused.shape}")
+        focused = focused.transpose(0, 2, 1) # back to original shape for later functions
+        return (focused, selected_idx, pvals_corr) if return_indices else focused
+
+    def compute_feature_density(self, 
+        subject_patterns: np.ndarray,
+        times: np.ndarray,
+        alpha: float = 0.01, # Desbordes 2026
+        correction: str | None = 'fdr', # Desbordes 2026
+        return_mask: bool = False,
+        return_pvals: bool = False
+    ):
+        from scipy.stats import ttest_1samp, ttest_rel
+        from statsmodels.stats.multitest import fdrcorrection
+        # Credits: https://github.com/TheNeuromancer/CoefficientGeometry/blob/main/standalone_functions.py L90
+        """
+        Compute feature density over time = proportion of significant sensors at each timepoint,
+
+        Parameters
+        ----------
+        subject_patterns : np.ndarray
+            3D array of shape (n_subjects, n_times, n_sensors).
+        alpha : float
+            Significance threshold.
+        correction : {None, "fdr", "bonferroni"}
+            Multiple-comparison correction across sensors at each timepoint.
+        return_mask : bool
+            If True, also return a boolean array (n_times, n_sensors) indicating significance.
+        return_pvals : bool
+            If True, also return p-values (corrected if correction == "fdr"; otherwise raw).
+
+        Returns
+        -------
+        density : np.ndarray
+            Shape (n_times,), fraction of significant sensors at each timepoint.
+        (optional) sig_mask : np.ndarray
+            Shape (n_times, n_sensors), boolean significance mask.
+        (optional) p_values : np.ndarray
+            Shape (n_times, n_sensors), p-values (raw or FDR-adjusted as noted above).
+        """
+
+        x = np.asarray(subject_patterns)
+        if x.ndim != 3:
+            raise ValueError(f"`subject_patterns` must be 3D (subjects, times, sensors), got shape {x.shape}.")
+        
+        # input shape is actually (n_subjects, n_sensors, n_times), transposing it:
+        x = x.transpose(0, 2, 1)
+
+        from scipy.ndimage import gaussian_filter1d
+        x = gaussian_filter1d(x, sigma=2, axis=1) # smoothing on time axis like they do with the data in Desbordes et al.
+
+        time_baseline_start_idx = np.searchsorted(times, self.config.baseline[0])
+        time_baseline_end_idx = np.searchsorted(times, self.config.baseline[1])
+        baseline_avg = x[:, time_baseline_start_idx:time_baseline_end_idx, :].mean(axis=1)
+
+        n_subjects, n_times, n_sensors = x.shape
+        if n_subjects < 2:
+            raise ValueError("One-sample t-test across subjects requires at least 2 subjects.")
+
+        # p-values per timepoint & sensor
+        p_values = np.empty((n_times, n_sensors), dtype=float)
+        sig_mask = np.zeros((n_times, n_sensors), dtype=bool)
+
+        for t in range(n_times):
+            _, pvals = ttest_rel(x[:, t, :], baseline_avg, axis=0, nan_policy="omit")
+            pvals = np.where(np.isfinite(pvals), pvals, 1.0)
+
+            if correction is None:
+                passed = pvals <= alpha
+                p_values[t] = pvals
+
+            else:
+                c = correction.lower()
+                if c == "bonferroni":
+                    passed = pvals <= (alpha / n_sensors)
+                    p_values[t] = pvals  # keep raw pvals; threshold changes
+
+                elif c == "fdr":
+                    passed, pvals_adj = fdrcorrection(pvals, alpha=alpha)
+                    p_values[t] = pvals_adj
+
+                else:
+                    raise ValueError("`correction` must be one of: None, 'fdr', 'bonferroni'.")
+
+            sig_mask[t] = passed
+
+        # 128 hardcoded as total number of sensors
+        density = sig_mask.sum(axis=1) / 128  # proportion significant sensors per timepoint
+
+        outputs = [density]
+        if return_mask:
+            outputs.append(sig_mask)
+        if return_pvals:
+            outputs.append(p_values)
+
+        return outputs[0] if len(outputs) == 1 else tuple(outputs)
 
     def get_cosine_similarity_matrix(self, patterns):
         # Credits: https://github.com/TheNeuromancer/CoefficientGeometry/blob/main/standalone_functions.py L168

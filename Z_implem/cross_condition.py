@@ -47,7 +47,7 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Configuration loop")):
 
         # Decoding
         subj_decoding_df = test_analysis_class.run_decoding(test_epochs, subject, estimator=pronounced_decoding_estimator, is_generalizing=False, use_cache=True)
-        test_results_class.plot_decoding_results(subj_decoding_df)
+        test_results_class.plot_scores_over_time(subj_decoding_df)
         all_decoding_scores.append(subj_decoding_df)
 
         # Generalization
@@ -62,7 +62,7 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Configuration loop")):
             # Decoding
             full_decoding_df = pd.concat(all_decoding_scores, ignore_index=True)
             times, sig_clusters = test_results_class.get_decoding_time_significant_mask(full_decoding_df, significance_level=0.05)
-            test_results_class.plot_decoding_results(full_decoding_df, sig_clusters=sig_clusters)
+            test_results_class.plot_scores_over_time(full_decoding_df, sig_clusters=sig_clusters)
 
             # Generalization
             full_generalization_df = pd.concat(all_generalization_scores, ignore_index=True)

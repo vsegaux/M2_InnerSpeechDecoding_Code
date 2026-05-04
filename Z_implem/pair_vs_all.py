@@ -122,16 +122,16 @@ if ove_cfg.test_type == "TFR_SEP":
     for freq in unique_freqs:
         freq_df = ove_avg_dfs[ove_avg_dfs["freq"] == freq]
         times, sig_clusters = results_class.get_decoding_time_significant_mask(freq_df, significance_level=0.05, chance_level=0.5)
-        results_class.plot_decoding_results(freq_df, sig_clusters=sig_clusters, freq_label=f"{freq}", chance_level=0.5)
+        results_class.plot_scores_over_time(freq_df, sig_clusters=sig_clusters, freq_label=f"{freq}", chance_level=0.5)
     
     # avg for all frequencies
     avg_dec_df = ove_avg_dfs.groupby(["subject", "time", "condition"], as_index=False)["score"].mean()
     times, sig_clusters_avg = results_class.get_decoding_time_significant_mask(avg_dec_df, significance_level=0.05, chance_level=0.5)
-    results_class.plot_decoding_results(avg_dec_df, sig_clusters=sig_clusters_avg, freq_label="AVG_TFR", chance_level=0.5)
+    results_class.plot_scores_over_time(avg_dec_df, sig_clusters=sig_clusters_avg, freq_label="AVG_TFR", chance_level=0.5)
 
 else:
     times, sig_clusters = results_class.get_decoding_time_significant_mask(ove_avg_dfs, significance_level=0.05, chance_level=0.5)
-    results_class.plot_decoding_results(ove_avg_dfs, sig_clusters=sig_clusters, chance_level=0.5)
+    results_class.plot_scores_over_time(ove_avg_dfs, sig_clusters=sig_clusters, chance_level=0.5)
 
 
 cov_cfg = copy.deepcopy(base_config)
@@ -144,13 +144,13 @@ if cov_cfg.test_type == "TFR_SEP":
     for freq in unique_freqs:
         freq_df = cov_avg_dfs[cov_avg_dfs["freq"] == freq]
         times, sig_clusters = results_class.get_decoding_time_significant_mask(freq_df, significance_level=0.05, chance_level=0.5)
-        results_class.plot_decoding_results(freq_df, sig_clusters=sig_clusters, freq_label=f"{freq}", chance_level=0.5)
+        results_class.plot_scores_over_time(freq_df, sig_clusters=sig_clusters, freq_label=f"{freq}", chance_level=0.5)
     
     # avg for all frequencies
     avg_dec_df = cov_avg_dfs.groupby(["subject", "time", "condition"], as_index=False)["score"].mean()
     times, sig_clusters_avg = results_class.get_decoding_time_significant_mask(avg_dec_df, significance_level=0.05, chance_level=0.5)
-    results_class.plot_decoding_results(avg_dec_df, sig_clusters=sig_clusters_avg, freq_label="AVG_TFR", chance_level=0.5)
+    results_class.plot_scores_over_time(avg_dec_df, sig_clusters=sig_clusters_avg, freq_label="AVG_TFR", chance_level=0.5)
 
 else:
     times, sig_clusters = results_class.get_decoding_time_significant_mask(cov_avg_dfs, significance_level=0.05, chance_level=0.5)
-    results_class.plot_decoding_results(cov_avg_dfs, sig_clusters=sig_clusters, chance_level=0.5)
+    results_class.plot_scores_over_time(cov_avg_dfs, sig_clusters=sig_clusters, chance_level=0.5)

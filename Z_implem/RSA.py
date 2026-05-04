@@ -8,6 +8,8 @@ import argparse
 import pandas as pd
 import numpy as np
 
+metric = 'pearson' # 'spearman'
+
 parser = argparse.ArgumentParser()
 parser.add_argument("cfg_path", type=str)
 
@@ -119,14 +121,14 @@ for idx, ref_rdm in enumerate(tqdm(ref_rdms, desc="Reference RDMs comparison")):
         cur_eeg_overt_rdms = eeg_overt_rdms[subject_idx]
 
         # RSA for Decoding RDMs
-        covert_vs_ref_scores = rdm_handler.compute_rsa_timecourse(cur_dec_covert_rdms, ref_rdm, metric='spearman')
+        covert_vs_ref_scores = rdm_handler.compute_rsa_timecourse(cur_dec_covert_rdms, ref_rdm, metric=metric)
         dec_covert_subj_scores.append(pd.DataFrame({"time": times, "score": covert_vs_ref_scores, "subject": subject_idx}))
-        overt_vs_ref_scores = rdm_handler.compute_rsa_timecourse(cur_dec_overt_rdms, ref_rdm, metric='spearman')
+        overt_vs_ref_scores = rdm_handler.compute_rsa_timecourse(cur_dec_overt_rdms, ref_rdm, metric=metric)
         dec_overt_subj_scores.append(pd.DataFrame({"time": times, "score": overt_vs_ref_scores, "subject": subject_idx}))
         # RSA for EEG RDMs
-        eeg_covert_vs_ref_scores = rdm_handler.compute_rsa_timecourse(cur_eeg_covert_rdms, ref_rdm, metric='spearman')
+        eeg_covert_vs_ref_scores = rdm_handler.compute_rsa_timecourse(cur_eeg_covert_rdms, ref_rdm, metric=metric)
         eeg_covert_subj_scores.append(pd.DataFrame({"time": times, "score": eeg_covert_vs_ref_scores, "subject": subject_idx}))
-        eeg_overt_vs_ref_scores = rdm_handler.compute_rsa_timecourse(cur_eeg_overt_rdms, ref_rdm, metric='spearman')
+        eeg_overt_vs_ref_scores = rdm_handler.compute_rsa_timecourse(cur_eeg_overt_rdms, ref_rdm, metric=metric)
         eeg_overt_subj_scores.append(pd.DataFrame({"time": times, "score": eeg_overt_vs_ref_scores, "subject": subject_idx}))
 
     dec_covert_comparison_dfs.append(pd.concat(dec_covert_subj_scores, ignore_index=True))
@@ -148,9 +150,9 @@ for subject_idx, _ in enumerate(tqdm(configs[0].subjects, desc="Subject", leave=
     cur_eeg_covert_rdms = eeg_covert_rdms[subject_idx]
     cur_eeg_overt_rdms = eeg_overt_rdms[subject_idx]
 
-    eeg_covert_overt_scores = rdm_handler.compute_rsa_timecourse(cur_eeg_covert_rdms, cur_eeg_overt_rdms, metric='spearman')
+    eeg_covert_overt_scores = rdm_handler.compute_rsa_timecourse(cur_eeg_covert_rdms, cur_eeg_overt_rdms, metric=metric)
     all_eeg_covert_overt_scores.append(pd.DataFrame({"time": times, "score": eeg_covert_overt_scores, "subject": subject_idx}))
-    dec_covert_overt_scores = rdm_handler.compute_rsa_timecourse(cur_dec_covert_rdms, cur_dec_overt_rdms, metric='spearman')
+    dec_covert_overt_scores = rdm_handler.compute_rsa_timecourse(cur_dec_covert_rdms, cur_dec_overt_rdms, metric=metric)
     all_dec_covert_overt_scores.append(pd.DataFrame({"time": times, "score": dec_covert_overt_scores, "subject": subject_idx}))
 
 eeg_covert_overt_df = pd.concat(all_eeg_covert_overt_scores, ignore_index=True)
@@ -164,15 +166,15 @@ print("Saving figures...")
 
 dec_covert_labels = [f"DECODING Covert - {label}" for label in ref_labels]
 dec_overt_labels = [f"DECODING Overt - {label}" for label in ref_labels]
-rdm_handler.fig_handler.plot_scores(dec_covert_comparison_dfs, dec_covert_labels, chance_level=0.0, metric_name="Decoding Covert RSA", make_full_title=False, dir_override=rdm_handler.get_res_fig_dir_override())
-rdm_handler.fig_handler.plot_scores(dec_overt_comparison_dfs, dec_overt_labels, chance_level=0.0, metric_name="Decoding Overt RSA", make_full_title=False, dir_override=rdm_handler.get_res_fig_dir_override())
+rdm_handler.fig_handler.plot_scores(dec_covert_comparison_dfs, dec_covert_labels, chance_level=0.0, metric_name=f"Decoding Covert RSA ({metric})", make_full_title=False, dir_override=rdm_handler.get_res_fig_dir_override())
+rdm_handler.fig_handler.plot_scores(dec_overt_comparison_dfs, dec_overt_labels, chance_level=0.0, metric_name=f"Decoding Overt RSA ({metric})", make_full_title=False, dir_override=rdm_handler.get_res_fig_dir_override())
 
 eeg_covert_labels = [f"EEG Covert - {label}" for label in ref_labels]
 eeg_overt_labels = [f"EEG Overt - {label}" for label in ref_labels]
-rdm_handler.fig_handler.plot_scores(eeg_covert_comparison_dfs, eeg_covert_labels, chance_level=0.0, metric_name="EEG Covert RSA", make_full_title=False, dir_override=rdm_handler.get_res_fig_dir_override())
-rdm_handler.fig_handler.plot_scores(eeg_overt_comparison_dfs, eeg_overt_labels, chance_level=0.0, metric_name="EEG Overt RSA", make_full_title=False, dir_override=rdm_handler.get_res_fig_dir_override())
+rdm_handler.fig_handler.plot_scores(eeg_covert_comparison_dfs, eeg_covert_labels, chance_level=0.0, metric_name=f"EEG Covert RSA ({metric})", make_full_title=False, dir_override=rdm_handler.get_res_fig_dir_override())
+rdm_handler.fig_handler.plot_scores(eeg_overt_comparison_dfs, eeg_overt_labels, chance_level=0.0, metric_name=f"EEG Overt RSA ({metric})", make_full_title=False, dir_override=rdm_handler.get_res_fig_dir_override())
 
-rdm_handler.fig_handler.plot_scores(eeg_covert_overt_df, "EEG Covert vs Overt", chance_level=0.0, metric_name="EEG Covert vs Overt RSA", make_full_title=False, dir_override=rdm_handler.get_res_fig_dir_override())
-rdm_handler.fig_handler.plot_scores(dec_covert_overt_df, "DECODING Covert vs Overt", chance_level=0.0, metric_name="DECODING Covert vs Overt RSA", make_full_title=False, dir_override=rdm_handler.get_res_fig_dir_override())
+rdm_handler.fig_handler.plot_scores(eeg_covert_overt_df, "EEG Covert vs Overt", chance_level=0.0, metric_name=f"EEG Covert vs Overt RSA ({metric})", make_full_title=False, dir_override=rdm_handler.get_res_fig_dir_override())
+rdm_handler.fig_handler.plot_scores(dec_covert_overt_df, "DECODING Covert vs Overt", chance_level=0.0, metric_name=f"DECODING Covert vs Overt RSA ({metric})", make_full_title=False, dir_override=rdm_handler.get_res_fig_dir_override())
 
 print("Done.")

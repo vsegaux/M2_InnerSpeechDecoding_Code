@@ -134,13 +134,13 @@ class FigureHandler:
         self.save_figure(fig, "generalization_matrix", facecolor="white", transparent=False, **save_kwargs)
         plt.close()
 
-    def plot_MNE_patterns(self, mne_obj, plot_times, joint_kwargs, mask=None, mask_params=None, subject=None):
+    def plot_MNE_patterns(self, mne_obj, plot_times, joint_kwargs, mask=None, mask_params=None, subject=None, cond_name=None):
         import mne
         with mne.use_log_level('WARNING'):
             if mask is None:
                 evoked_figure = mne_obj.plot_joint(
                     times=plot_times,
-                    title=self.make_full_title(f"MNE Patterns {self._subject_label(subject)}"), 
+                    title=self.make_full_title(f"MNE Patterns {self._subject_label(subject)} | {cond_name}"), 
                     show=False, 
                     **joint_kwargs
                 )
@@ -171,9 +171,9 @@ class FigureHandler:
 
         save_kwargs = {"subject": subject}
 
-        self.save_figure(evoked_figure, "mne_patterns", facecolor="white", transparent=False, **save_kwargs)
+        self.save_figure(evoked_figure, f"mne_patterns_{cond_name}", facecolor="white", transparent=False, **save_kwargs)
 
-    def plot_mne_hist(self, patterns_iter, condition_names, subject=None, bins=50):
+    def plot_mne_hist(self, patterns_iter, condition_names, subject=None, bins=50, is_baseline=False):
         fig, ax = plt.subplots(figsize=(10, 6))
 
         for idx, condition_data in enumerate(patterns_iter):
@@ -193,7 +193,7 @@ class FigureHandler:
         fig.tight_layout()
 
         save_kwargs = {"subject": subject}
-        self.save_figure(fig, "mne_patterns_hist", facecolor="white", transparent=False, **save_kwargs)
+        self.save_figure(fig, f"mne_patterns_hist{'' if not is_baseline else '_baseline'}", facecolor="white", transparent=False, **save_kwargs)
         
         plt.close(fig)
         
@@ -331,7 +331,7 @@ class FigureHandler:
         data: Union[pd.DataFrame, List[pd.DataFrame]], 
         curve_labels: Union[str, List[str]],
         chance_level: float,
-        metric_name: str = "Decoding accuracy",
+        metric_name: str = "Decoding accuracy (AUC)",
         sig_clusters: Optional[List[Dict]] = None, 
         freq_label: Optional[str] = None,
         make_full_title: Optional[bool] = True,
@@ -351,7 +351,8 @@ class FigureHandler:
         if len(data) != len(curve_labels):
             raise ValueError("The number of DataFrames must match the number of curve labels provided.")
         
-        ax.axhline(y=chance_level, color="k", ls="--", label="Chance level")
+        if chance_level >= 0.0:
+            ax.axhline(y=chance_level, color="k", ls="--", label="Chance level")
         ax.axvspan(self.config.stim_onset, self.config.stim_offset, color="gray", alpha=0.15, label="Cue Interval")
 
         colors = sns.color_palette("tab10", n_colors=len(data))
