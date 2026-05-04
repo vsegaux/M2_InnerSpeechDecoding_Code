@@ -4,7 +4,6 @@
     "test_condition": ["PUD", "PUL", "PUR","PDL", "PDR", "PLR",
                        "IUD", "IUL", "IUR","IDL", "IDR", "ILR"],
     "test_type": ["TFR_SEP", "TIME"],
-    "tfr_band_average": false,
     "ds_decim": null,
     "ds_rate_avg": [100],
     "avg_n_trials": [4],
