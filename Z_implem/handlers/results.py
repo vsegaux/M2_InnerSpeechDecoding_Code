@@ -27,7 +27,7 @@ class ResultsHandler:
         self.fig_handler = FigureHandler(config)
         sns.set_theme(style="ticks")
 
-    def plot_scores_over_time(self, subj_df : pd.DataFrame, curve_labels="Decoding Accuracy (AUC)", metric_name="Decoding Accuracy (AUC)", sig_clusters=None, freq_label=None, chance_level=None):
+    def plot_scores_over_time(self, subj_df : pd.DataFrame, curve_labels="Decoding AUC", metric_name="Decoding AUC", sig_clusters=None, freq_label=None, chance_level=None):
         if chance_level is None:
             chance_level = 1.0 / self.config.num_class_per_test_cond[self.config.test_condition]
         self.fig_handler.plot_scores(subj_df, curve_labels=curve_labels, metric_name=metric_name, chance_level=chance_level, sig_clusters=sig_clusters, freq_label=freq_label)
@@ -57,7 +57,7 @@ class ResultsHandler:
         tmax = epochs.times[-1]
         # TODO: change this to display for significant decoding times
         if tmax > 0:
-            plot_times = np.arange(0, tmax, 0.200)
+            plot_times = np.arange(epochs.times[0], tmax, 0.100)
         else:
             plot_times = "auto"
 

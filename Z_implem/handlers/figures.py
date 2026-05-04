@@ -138,12 +138,32 @@ class FigureHandler:
         import mne
         with mne.use_log_level('WARNING'):
             if mask is None:
-                evoked_figure = mne_obj.plot_joint(
+                # evoked_figure = mne_obj.plot_joint(
+                #     times=plot_times,
+                #     title=self.make_full_title(f"MNE Patterns {self._subject_label(subject)} | {cond_name}"), 
+                #     show=False, 
+                #     **joint_kwargs
+                # )
+                evoked_figure = mne_obj.plot_topomap(
                     times=plot_times,
-                    title=self.make_full_title(f"MNE Patterns {self._subject_label(subject)} | {cond_name}"), 
-                    show=False, 
-                    **joint_kwargs
-                )
+                    average=None,
+                    time_unit="s",
+                    time_format="%0.3f s",
+                    ch_type="eeg",
+                    scalings=1.0,
+                    units="t-value",
+                    image_interp="nearest",
+                    contours=False,
+                    outlines="head",
+                    extrapolate="head",
+                    sensors=False,
+                    show_names=True,
+                    nrows=6,
+                    ncols=6,
+                    res=512,
+                    size=2,
+                    show=False,
+                    )
             else:
                 evoked_figure = mne_obj.plot_topomap(
                     times=plot_times,
@@ -331,7 +351,7 @@ class FigureHandler:
         data: Union[pd.DataFrame, List[pd.DataFrame]], 
         curve_labels: Union[str, List[str]],
         chance_level: float,
-        metric_name: str = "Decoding accuracy (AUC)",
+        metric_name: str = "Decoding AUC",
         sig_clusters: Optional[List[Dict]] = None, 
         freq_label: Optional[str] = None,
         make_full_title: Optional[bool] = True,
