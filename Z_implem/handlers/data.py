@@ -177,7 +177,7 @@ class NietoDataLoader:
         new_times = self._sliding_window_average(epochs.times, window_size=window_size, stride=factor)
         new_info = epochs.info.copy()
         with new_info._unlock():
-            new_info['sfreq'] = self.config.ds_rate_avg
+            new_info['sfreq'] = current_sfreq / factor
         
         # Scale event sample indices
         new_events = epochs.events.copy()
