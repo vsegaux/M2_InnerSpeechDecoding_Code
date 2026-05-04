@@ -134,60 +134,59 @@ class FigureHandler:
         self.save_figure(fig, "generalization_matrix", facecolor="white", transparent=False, **save_kwargs)
         plt.close()
 
-    def plot_MNE_patterns(self, mne_obj, plot_times, joint_kwargs, mask=None, mask_params=None, subject=None, cond_name=None):
+    def plot_MNE_patterns(self, mne_obj, plot_times, joint_kwargs, mask=None, mask_params=None, subject=None, cond_name=None, clusters=None):
         import mne
+
+        averages = None
+        mid_points = plot_times
+        nrows = 6
+        ncols = 6
+    
+        if clusters is not None:
+                # sig_clusters.append({
+                #         'start': times[idx[0]],
+                #         'end': times[idx[-1]],
+                #         'p_val': p_val
+                #     })
+            mid_points = []
+            averages = []
+            for cluster in clusters:
+                mid_points.append((cluster['end'] + cluster['start'])/2)
+                averages.append(cluster['end'] - cluster['start'])
+            mid_points = np.asarray(mid_points)
+            averages = np.asarray(averages)
+
+            nrows = round(np.sqrt(len(mid_points)))
+            ncols = round(len(mid_points) / nrows)
+
         with mne.use_log_level('WARNING'):
-            if mask is None:
-                # evoked_figure = mne_obj.plot_joint(
-                #     times=plot_times,
-                #     title=self.make_full_title(f"MNE Patterns {self._subject_label(subject)} | {cond_name}"), 
-                #     show=False, 
-                #     **joint_kwargs
-                # )
-                evoked_figure = mne_obj.plot_topomap(
-                    times=plot_times,
-                    average=None,
-                    time_unit="s",
-                    time_format="%0.3f s",
-                    ch_type="eeg",
-                    scalings=1.0,
-                    units="t-value",
-                    image_interp="nearest",
-                    contours=False,
-                    outlines="head",
-                    extrapolate="head",
-                    sensors=False,
-                    show_names=True,
-                    nrows=6,
-                    ncols=6,
-                    res=512,
-                    size=2,
-                    show=False,
-                    )
-            else:
-                evoked_figure = mne_obj.plot_topomap(
-                    times=plot_times,
-                    average=None,
-                    time_unit="s",
-                    time_format="%0.3f s",
-                    ch_type="eeg",
-                    scalings=1.0,
-                    units="t-value",
-                    image_interp="nearest",
-                    contours=False,
-                    outlines="head",
-                    extrapolate="head",
-                    sensors=False,
-                    show_names=True,
-                    nrows=6,
-                    ncols=10,
-                    res=512,
-                    size=2,
-                    show=False,
-                    mask=mask,
-                    # mask=sig_mask_win,
-                    mask_params=mask_params,
-                    )
+            # if mask is None:
+            #     # evoked_figure = mne_obj.plot_joint(
+            #     #     times=plot_times,
+            #     #     title=self.make_full_title(f"MNE Patterns {self._subject_label(subject)} | {cond_name}"), 
+            #     #     show=False, 
+            #     #     **joint_kwargs
+            #     # )
+            evoked_figure = mne_obj.plot_topomap(
+                times=mid_points,
+                average=averages,
+                time_unit="s",
+                time_format="%0.3f s",
+                ch_type="eeg",
+                scalings=1e6,
+                units="AU",
+                image_interp="nearest",
+                contours=False,
+                outlines="head",
+                extrapolate="head",
+                sensors=False,
+                show_names=True,
+                nrows=nrows,
+                ncols=ncols,
+                res=512,
+                size=2,
+                show=False,
+                )
 
         save_kwargs = {"subject": subject}
 
@@ -217,14 +216,22 @@ class FigureHandler:
         
         plt.close(fig)
         
-    def plot_similarity_matrix(self, cosine_matrix, times, subject, name="cosine_similarity", p_values=None):
+    def plot_similarity_matrix(self, cosine_matrix, times, subject, name="cosine_similarity", p_values=None, chance_level=90.0):
         x_ticks_extent = times[[0, -1, 0, -1]]
+
+        score_min, score_max = np.min(cosine_matrix), np.max(cosine_matrix)            
+        max_range = max(np.abs(score_min - chance_level), np.abs(score_max - chance_level))
+        clim = (chance_level - max_range, chance_level + max_range)
+
         fig, ax = plt.subplots(1, figsize=[12, 9])
         im = ax.imshow(
             cosine_matrix,
             interpolation="lanczos",
             origin="lower",
             extent=x_ticks_extent,
+            cmap="RdBu_r",
+            vmin=clim[0],
+            vmax=clim[1]
         )
 
         ax.set_xlabel('Testing time (s)')

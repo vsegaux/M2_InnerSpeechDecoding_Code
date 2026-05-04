@@ -55,7 +55,6 @@ class ResultsHandler:
             condition_names = [inv_event_id[code] for code in le.classes_]
 
         tmax = epochs.times[-1]
-        # TODO: change this to display for significant decoding times
         if tmax > 0:
             plot_times = np.arange(epochs.times[0], tmax, 0.100)
         else:
@@ -75,46 +74,14 @@ class ResultsHandler:
                 if self.config.DBG: print(f"Averaging across frequencies for plot: {cond_name}")
                 condition_data = np.mean(condition_data, axis=1)
 
-            if clusters_and_pvals is not None:
-                if len(clusters_and_pvals) > 1: return # skipping multi-condition clustering for now
-                alpha = 0.05
-                T_obs, clusters, cluster_p_values = clusters_and_pvals[idx]
-                X = np.swapaxes(condition_data, 1, 0) # expected (n_times, n_channels)
-                sig_mask = np.zeros(X.shape, dtype=bool)
-                for c, p_val in zip(clusters, cluster_p_values):
-                    sig_mask[c] = p_val <= alpha
-
-                # plt.imshow(sig_mask)
-                # plt.show()
-                times = epochs.times
-                tmin_plot = self.config.t_start
-                tmax_plot = self.config.t_end
-                idx0 = int(np.argmin(np.abs(times - tmin_plot)))
-                t0 = times[idx0]
-                win_mask = (times >= tmin_plot) & (times <= tmax_plot)
-                T_win = T_obs[win_mask, :]
-                times_win = times[win_mask]
-                times = np.arange(tmin_plot, tmax_plot+0.001, 0.2)
-
-                evoked_data = T_win.transpose()
-
-                # mask = sig_mask.transpose()
-                sig_mask_win =  sig_mask[win_mask, :].transpose()
-                mask = sig_mask_win
-                mask_params = dict(
-                    marker="o",
-                    markersize=17.5,
-                    markerfacecolor="white"
-                    )
-            else:
-                evoked_data = condition_data
-                mask = None
-                mask_params = None
+            evoked_data = condition_data
+            mask = None
+            mask_params = None
 
             with mne.use_log_level('WARNING'):
                 mne_obj = mne.EvokedArray(evoked_data, epochs.info, tmin=epochs.times[0])
 
-            self.fig_handler.plot_MNE_patterns(mne_obj, plot_times, joint_kwargs, mask, mask_params, subject, cond_name=cond_name)
+            self.fig_handler.plot_MNE_patterns(mne_obj, plot_times, joint_kwargs, mask, mask_params, subject, cond_name=cond_name, clusters=clusters_and_pvals)
 
     def plot_pattern_hist(self, patterns, epochs, subject=None, bins=50):
             import numpy as np
@@ -143,8 +110,8 @@ class ResultsHandler:
             self.fig_handler.plot_mne_hist(baseline_patterns, condition_names, bins=bins, subject=subject, is_baseline=True)
             self.fig_handler.plot_mne_hist(sensor_patterns, condition_names, bins=bins, subject=subject, is_baseline=False)
 
-    def plot_similarity_matrix(self, cosine_matrix, times, subject, name="cosine_similarity", p_values=None):
-        self.fig_handler.plot_similarity_matrix(cosine_matrix, times, subject, name=name, p_values=p_values)
+    def plot_similarity_matrix(self, cosine_matrix, times, subject, name="cosine_similarity", p_values=None, chance_level=90.0):
+        self.fig_handler.plot_similarity_matrix(cosine_matrix, times, subject, name=name, p_values=p_values, chance_level=chance_level)
 
 
     def _p_values_for_3D_array(self, X, chance_level):
