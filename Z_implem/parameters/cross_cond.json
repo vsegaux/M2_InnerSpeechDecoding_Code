@@ -1,11 +1,13 @@
 {
     "subjects": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
     "sessions": [1, 2, 3],
-    "test_condition": ["PUD", "PUL", "PUR","PDL", "PDR", "PLR", "PUDLR"],
-    "test_type": ["TIME"],
-    "ds_decim": 2,
+    "test_condition": ["PUD", "PUL", "PUR","PDL", "PDR", "PLR"],
+    "test_type": "TIME",
+    "ds_decim": null,
+    "ds_rate_avg": [100],
+    "avg_n_trials": [4],
     "data_path": "./../ds003626",
     "data_type": "LC1HC40NOTCHDS4ICANEMG",
-    "results_path": "./results/1_2_CROSS_COND",
+    "results_path": "./results/a_cross_cond_full",
     "DBG": false
 }

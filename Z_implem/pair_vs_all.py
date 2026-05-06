@@ -8,6 +8,8 @@ import argparse
 import pandas as pd
 import copy
 
+do_generalize = False
+
 parser = argparse.ArgumentParser()
 parser.add_argument("cfg_path", type=str)
 
@@ -23,6 +25,7 @@ res_folder_override = "pairs2global"
 
 
 ove_dfs = []
+ove_g_dfs = []
 for run_idx, test_cond_ in enumerate(tqdm(ove_pairs, desc="Overt pairs loop")):
     cur_conf = copy.deepcopy(base_config)
     cur_conf.test_condition = test_cond_
@@ -42,6 +45,10 @@ for run_idx, test_cond_ in enumerate(tqdm(ove_pairs, desc="Overt pairs loop")):
         subj_decoding_df = analysis_class.run_decoding(None, subject, is_generalizing=False, use_cache=True)
         all_decoding_scores.append(subj_decoding_df)
 
+        if do_generalize:
+            subj_generalization_df = analysis_class.run_decoding(None, subject, is_generalizing=True, use_cache=True)
+            all_generalization_scores.append(subj_generalization_df)
+
         # del epochs
         # gc.collect()
 
@@ -49,6 +56,11 @@ for run_idx, test_cond_ in enumerate(tqdm(ove_pairs, desc="Overt pairs loop")):
             # Decoding
             full_decoding_df = pd.concat(all_decoding_scores, ignore_index=True)
             ove_dfs.append(full_decoding_df)
+
+            # Generalization
+            if do_generalize:
+                    full_generalization_df = pd.concat(all_generalization_scores, ignore_index=True)
+                    ove_g_dfs.append(full_generalization_df)
     del all_decoding_scores
     del all_generalization_scores
     del data_loader
@@ -57,6 +69,7 @@ for run_idx, test_cond_ in enumerate(tqdm(ove_pairs, desc="Overt pairs loop")):
     gc.collect()
 
 cov_dfs = []
+cov_g_dfs = []
 for run_idx, test_cond_ in enumerate(tqdm(cov_pairs, desc="Covered pairs loop")):
     cur_conf = copy.deepcopy(base_config)
     cur_conf.test_condition = test_cond_
@@ -76,6 +89,11 @@ for run_idx, test_cond_ in enumerate(tqdm(cov_pairs, desc="Covered pairs loop"))
         subj_decoding_df = analysis_class.run_decoding(None, subject, is_generalizing=False, use_cache=True)
         all_decoding_scores.append(subj_decoding_df)
 
+        # Generalization
+        if do_generalize:
+            subj_generalization_df = analysis_class.run_decoding(None, subject, is_generalizing=True, use_cache=True)
+            all_generalization_scores.append(subj_generalization_df)
+
         # del epochs
         # gc.collect()
 
@@ -83,6 +101,11 @@ for run_idx, test_cond_ in enumerate(tqdm(cov_pairs, desc="Covered pairs loop"))
             # Decoding
             full_decoding_df = pd.concat(all_decoding_scores, ignore_index=True)
             cov_dfs.append(full_decoding_df)
+
+            # Generalization
+            if do_generalize:
+                full_generalization_df = pd.concat(all_generalization_scores, ignore_index=True)
+                cov_g_dfs.append(full_generalization_df)
 
     del all_decoding_scores
     del all_generalization_scores
@@ -108,6 +131,10 @@ def average_score_dfs(df_list, new_condition_label):
 ove_avg_dfs = average_score_dfs(ove_dfs, new_condition_label="Overt_AVG")
 cov_avg_dfs = average_score_dfs(cov_dfs, new_condition_label="Covert_AVG")
 
+if do_generalize:
+    ove_g_avg_dfs = average_score_dfs(ove_g_dfs, new_condition_label="Overt_AVG")
+    cov_g_avg_dfs = average_score_dfs(cov_g_dfs, new_condition_label="Covert_AVG")
+
 print(f"Overt Average Shape: {ove_avg_dfs.shape}")
 print(f"Covert Average Shape: {cov_avg_dfs.shape}")
 
@@ -123,15 +150,29 @@ if ove_cfg.test_type == "TFR_SEP":
         freq_df = ove_avg_dfs[ove_avg_dfs["freq"] == freq]
         times, sig_clusters = results_class.get_decoding_time_significant_mask(freq_df, significance_level=0.05, chance_level=0.5)
         results_class.plot_scores_over_time(freq_df, sig_clusters=sig_clusters, freq_label=f"{freq}", chance_level=0.5)
+        
+        if do_generalize:
+            freq_generalization_df = ove_g_avg_dfs[ove_g_avg_dfs["freq"] == freq]
+            p_values = results_class.get_generalization_p_values(freq_generalization_df, chance_level=0.5)
+            results_class.plot_generalization_results(freq_generalization_df, p_values=p_values, freq_label=f"{freq}", chance_level=0.5)
     
     # avg for all frequencies
     avg_dec_df = ove_avg_dfs.groupby(["subject", "time", "condition"], as_index=False)["score"].mean()
     times, sig_clusters_avg = results_class.get_decoding_time_significant_mask(avg_dec_df, significance_level=0.05, chance_level=0.5)
     results_class.plot_scores_over_time(avg_dec_df, sig_clusters=sig_clusters_avg, freq_label="AVG_TFR", chance_level=0.5)
 
+    if do_generalize:
+        avg_gen_df = ove_g_avg_dfs.groupby(["subject", "train_time", "test_time"], as_index=False)["score"].mean()
+        p_values_avg = results_class.get_generalization_p_values(avg_gen_df, chance_level=0.5)
+        results_class.plot_generalization_results(avg_gen_df, p_values=p_values_avg, freq_label="AVG_TFR", chance_level=0.5)
+
 else:
     times, sig_clusters = results_class.get_decoding_time_significant_mask(ove_avg_dfs, significance_level=0.05, chance_level=0.5)
     results_class.plot_scores_over_time(ove_avg_dfs, sig_clusters=sig_clusters, chance_level=0.5)
+
+    if do_generalize:
+        p_values = results_class.get_generalization_p_values(ove_g_avg_dfs, chance_level=0.5)
+        results_class.plot_generalization_results(ove_g_avg_dfs, p_values=p_values, chance_level=0.5)
 
 
 cov_cfg = copy.deepcopy(base_config)
@@ -145,12 +186,26 @@ if cov_cfg.test_type == "TFR_SEP":
         freq_df = cov_avg_dfs[cov_avg_dfs["freq"] == freq]
         times, sig_clusters = results_class.get_decoding_time_significant_mask(freq_df, significance_level=0.05, chance_level=0.5)
         results_class.plot_scores_over_time(freq_df, sig_clusters=sig_clusters, freq_label=f"{freq}", chance_level=0.5)
+        
+        if do_generalize:
+            freq_generalization_df = cov_g_avg_dfs[cov_g_avg_dfs["freq"] == freq]
+            p_values = results_class.get_generalization_p_values(freq_generalization_df, chance_level=0.5)
+            results_class.plot_generalization_results(freq_generalization_df, p_values=p_values, freq_label=f"{freq}", chance_level=0.5)
     
     # avg for all frequencies
     avg_dec_df = cov_avg_dfs.groupby(["subject", "time", "condition"], as_index=False)["score"].mean()
     times, sig_clusters_avg = results_class.get_decoding_time_significant_mask(avg_dec_df, significance_level=0.05, chance_level=0.5)
     results_class.plot_scores_over_time(avg_dec_df, sig_clusters=sig_clusters_avg, freq_label="AVG_TFR", chance_level=0.5)
 
+    if do_generalize:
+        avg_gen_df = cov_g_avg_dfs.groupby(["subject", "train_time", "test_time"], as_index=False)["score"].mean()
+        p_values_avg = results_class.get_generalization_p_values(avg_gen_df, chance_level=0.5)
+        results_class.plot_generalization_results(avg_gen_df, p_values=p_values_avg, freq_label="AVG_TFR", chance_level=0.5)
+
 else:
     times, sig_clusters = results_class.get_decoding_time_significant_mask(cov_avg_dfs, significance_level=0.05, chance_level=0.5)
     results_class.plot_scores_over_time(cov_avg_dfs, sig_clusters=sig_clusters, chance_level=0.5)
+
+    if do_generalize:
+        p_values = results_class.get_generalization_p_values(cov_g_avg_dfs, chance_level=0.5)
+        results_class.plot_generalization_results(cov_g_avg_dfs, p_values=p_values, chance_level=0.5)
