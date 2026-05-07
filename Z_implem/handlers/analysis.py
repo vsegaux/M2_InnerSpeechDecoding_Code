@@ -121,24 +121,27 @@ class AnalysisHandler:
                 
                 X = X_full[:, :, f_idx, :] # (n_epochs, n_channels, n_times)
                 
-                if is_generalizing:
-                    decoding_estimator = GeneralizingEstimator(
-                        self.pipeline, n_jobs=2, 
-                        scoring="accuracy" if multi_class else "roc_auc", verbose=False
-                    )
-                else:
-                    decoding_estimator = SlidingEstimator(
-                        self.pipeline, n_jobs=2, 
-                        scoring="accuracy" if multi_class else "roc_auc", verbose=False
-                    )
+                if estimator is not None:
+                    if is_generalizing:
+                        decoding_estimator = GeneralizingEstimator(
+                            self.pipeline, n_jobs=2, 
+                            scoring="accuracy" if multi_class else "roc_auc", verbose=False
+                        )
+                    else:
+                        decoding_estimator = SlidingEstimator(
+                            self.pipeline, n_jobs=2, 
+                            scoring="accuracy" if multi_class else "roc_auc", verbose=False
+                        )
 
-                scores = cross_val_multiscore(
-                    decoding_estimator, X, y, 
-                    cv=self.config.cv_folds,
-                    n_jobs=6,
-                    verbose=False
-                )
-                scores = scores.mean(axis=0)
+                    scores = cross_val_multiscore(
+                        decoding_estimator, X, y, 
+                        cv=self.config.cv_folds,
+                        n_jobs=6,
+                        verbose=False
+                    )
+                    scores = scores.mean(axis=0)
+                else:
+                    scores = estimator.score(X, y)
                 
                 scores_df = self._format_results(scores, epochs.times, subject_id, is_generalizing)
                 scores_df["freq"] = freq_band
