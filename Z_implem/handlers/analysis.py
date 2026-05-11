@@ -141,7 +141,8 @@ class AnalysisHandler:
                     )
                     scores = scores.mean(axis=0)
                 else:
-                    scores = estimator.score(X, y)
+                    cur_estim = estimator[f_idx]
+                    scores = cur_estim.score(X, y)
                 
                 scores_df = self._format_results(scores, epochs.times, subject_id, is_generalizing)
                 scores_df["freq"] = freq_band
@@ -227,10 +228,40 @@ class AnalysisHandler:
 
         multi_class = False if self.config.num_class_per_test_cond[self.config.test_condition] == 2 else True
 
-        if "TFR" in self.config.test_type:
+        y = epochs.events[:, -1]
+        y = LabelEncoder().fit_transform(y)
+
+        if "TFR_SEP" == self.config.test_type:
             if self.config.DBG: print(f"\nExtracting and reshaping TFR data for decoding")
-            X  = epochs.get_data()
+            X_full  = epochs.get_data()
             # X = X_raw.reshape(n_epochs, n_channels * n_freqs, n_times)
+            all_freq_estimators = []
+            
+            for f_idx, (freq_band, (f_min, f_max)) in enumerate(self.config.tfr_freq_bands.items()):
+                if self.config.DBG: print(f"Decoding Frequency: {freq_band} ({f_min}-{f_max} Hz)")
+                
+                X = X_full[:, :, f_idx, :] # (n_epochs, n_channels, n_times)
+                
+                if not is_generalizing:
+                    tfr_decod = SlidingEstimator(
+                        self.pipeline, 
+                        n_jobs=1, 
+                        scoring= "accuracy" if multi_class else "roc_auc", 
+                        verbose=self.config.DBG
+                    )
+                else:
+                    tfr_decod = GeneralizingEstimator(
+                        self.pipeline, 
+                        n_jobs=1, 
+                        scoring= "accuracy" if multi_class else "roc_auc", 
+                        verbose=self.config.DBG
+                    )  
+                # fit() return the slidingestimator with weights, cross_val_multiscore doesn't save them and just returns scores.
+                tfr_decod = tfr_decod.fit(X, y)
+                all_freq_estimators.append(tfr_decod)
+
+            self._save_estimator(all_freq_estimators, subject_id, is_generalizing, band_name)
+            return all_freq_estimators
             
         else: # TIME configuration
             if self.config.hilbert == True:
@@ -249,30 +280,27 @@ class AnalysisHandler:
                     X = np.concatenate([real_part, imag_part], axis=1)
             else:
                 X = epochs.get_data()
-
-        y = epochs.events[:, -1]
-        y = LabelEncoder().fit_transform(y)
-        
-        if self.config.DBG: print(f"\nStarting time decoding with classifier: {self.config.classifier_type.upper()}")
-        
-        if not is_generalizing:
-            time_decod = SlidingEstimator(
-                self.pipeline, 
-                n_jobs=1, 
-                scoring= "accuracy" if multi_class else "roc_auc", 
-                verbose=self.config.DBG
-            )
-        else:
-            time_decod = GeneralizingEstimator(
-                self.pipeline, 
-                n_jobs=1, 
-                scoring= "accuracy" if multi_class else "roc_auc", 
-                verbose=self.config.DBG
-            )  
-        # fit() return the slidingestimator with weights, cross_val_multiscore doesn't save them and just returns scores.
-        time_decod = time_decod.fit(X, y)
-        self._save_estimator(time_decod, subject_id, is_generalizing, band_name)
-        return time_decod
+            
+            if self.config.DBG: print(f"\nStarting time decoding with classifier: {self.config.classifier_type.upper()}")
+            
+            if not is_generalizing:
+                time_decod = SlidingEstimator(
+                    self.pipeline, 
+                    n_jobs=1, 
+                    scoring= "accuracy" if multi_class else "roc_auc", 
+                    verbose=self.config.DBG
+                )
+            else:
+                time_decod = GeneralizingEstimator(
+                    self.pipeline, 
+                    n_jobs=1, 
+                    scoring= "accuracy" if multi_class else "roc_auc", 
+                    verbose=self.config.DBG
+                )  
+            # fit() return the slidingestimator with weights, cross_val_multiscore doesn't save them and just returns scores.
+            time_decod = time_decod.fit(X, y)
+            self._save_estimator(time_decod, subject_id, is_generalizing, band_name)
+            return time_decod
 
     def _save_estimator(self, time_decod, subject_id, is_generalizing, band_name=None):
         stem = "generalizing" if is_generalizing else "sliding"
@@ -292,7 +320,7 @@ class AnalysisHandler:
         path = build_subject_file(self.config.results_path, subject_id, filename)
         if self.config.DBG: print(f"\nLoading sliding estimator from: {path}")
         if path.exists():
-            return np.load(path, allow_pickle=True).item()
+            return np.load(path, allow_pickle=True)
 
         # Should not arrive here
         raise FileNotFoundError(f"Failed to load sliding estimator for Subject {subject_id}")
