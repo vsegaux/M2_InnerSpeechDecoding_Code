@@ -121,7 +121,7 @@ class AnalysisHandler:
                 
                 X = X_full[:, :, f_idx, :] # (n_epochs, n_channels, n_times)
                 
-                if estimator is not None:
+                if estimator is None:
                     if is_generalizing:
                         decoding_estimator = GeneralizingEstimator(
                             self.pipeline, n_jobs=2, 
