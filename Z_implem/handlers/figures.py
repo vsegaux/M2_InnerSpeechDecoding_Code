@@ -60,7 +60,7 @@ class FigureHandler:
 
         return path
 
-    def plot_generalization_scores(self, df: pd.DataFrame, p_values=None, freq_label=None):
+    def plot_generalization_scores(self, df: pd.DataFrame, p_values=None, freq_label=None, chance_level=None):
         
         times = np.sort(df['train_time'].unique())
         
@@ -77,7 +77,8 @@ class FigureHandler:
 
         stim_onset = self.config.stim_onset
         stim_offset = self.config.stim_offset
-        chance_level = 1.0 / self.config.num_class_per_test_cond[self.config.test_condition]
+        if chance_level is None:
+            chance_level = 1.0 / self.config.num_class_per_test_cond[self.config.test_condition]
 
         x_ticks_extent = [times[0], times[-1], times[0], times[-1]]
 
