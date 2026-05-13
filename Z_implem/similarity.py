@@ -43,7 +43,7 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Configuration loop")):
         decoding_results = decoding_analysis_class.run_decoding(None, subject, is_generalizing=False)
         all_decoding_scores.append(decoding_results)
         patterns = results_class.get_MNE_patterns(decoding_estimator, epochs, subject)
-        # results_class.plot_MNE_patterns(patterns, epochs, subject)
+        results_class.plot_MNE_patterns(patterns, epochs, subject)
         # results_class.plot_pattern_hist(patterns, epochs, subject)
         all_patterns.append(patterns)
 

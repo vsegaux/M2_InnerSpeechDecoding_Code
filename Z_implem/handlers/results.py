@@ -32,10 +32,12 @@ class ResultsHandler:
             chance_level = 1.0 / self.config.num_class_per_test_cond[self.config.test_condition]
         self.fig_handler.plot_scores(subj_df, curve_labels=curve_labels, metric_name=metric_name, chance_level=chance_level, sig_clusters=sig_clusters, freq_label=freq_label)
 
-    def plot_generalization_results(self, df : pd.DataFrame, p_values=None, freq_label=None):
-        self.fig_handler.plot_generalization_scores(df, p_values=p_values, freq_label=freq_label)
+    def plot_generalization_results(self, df : pd.DataFrame, p_values=None, freq_label=None, chance_level=None):
+        if chance_level is None:
+            chance_level = 1.0 / self.config.num_class_per_test_cond[self.config.test_condition]
+        self.fig_handler.plot_generalization_scores(df, p_values=p_values, freq_label=freq_label, chance_level=chance_level)
 
-    def plot_MNE_patterns(self, patterns, epochs, subject, clusters_and_pvals=None):
+    def plot_MNE_patterns(self, patterns, epochs, subject, clusters_and_pvals=None, no_shape_standarization=False):
         # Patterns should be averaged over participants if clusters_and_pvals is not None
         #     Patterns shape can be:
         #         - (n_channels, n_times) for TIME, 2-class
@@ -44,7 +46,7 @@ class ResultsHandler:
         #         - (n_conditions, n_channels, n_freqs, n_times) for TFR, multi-class
         
         # Standardize the shape to always iterate over a conditions dimension
-        if self.config.num_class_per_test_cond[self.config.test_condition] == 2:
+        if self.config.num_class_per_test_cond[self.config.test_condition] == 2 or no_shape_standarization:
             patterns_iter = patterns[np.newaxis, ...]
             condition_names = [self.config.test_condition]
         else:
@@ -183,7 +185,9 @@ class ResultsHandler:
         return clusters_and_pvals
         
 
-    def get_generalization_p_values(self, group_df : pd.DataFrame):        
+    def get_generalization_p_values(self, group_df : pd.DataFrame, chance_level: float = None):
+        if chance_level is None:
+            chance_level =  1.0 / self.config.num_class_per_test_cond[self.config.test_condition]
         # Reconstruct a 3D array (n_subjects, n_train_times, n_test_times) for stats
         scores_3d = []
         for subj in group_df['subject'].unique():
@@ -192,13 +196,17 @@ class ResultsHandler:
             scores_3d.append(subj_pivot.values)
             
         scores_3d = np.array(scores_3d)
-        return self._p_values_for_3D_array(scores_3d, 1.0 / self.config.num_class_per_test_cond[self.config.test_condition])
+        return self._p_values_for_3D_array(scores_3d, chance_level)
 
     def get_decoding_time_significant_mask(self, group_df : pd.DataFrame, significance_level=0.05, chance_level=None):
         score_matrix = group_df.pivot(index="subject", columns="time", values="score").values
         times = group_df["time"].unique()
         times.sort()
-        
+
+        # cue_onset_time = self.config.stim_onset
+        # score_matrix = score_matrix[:, times >= cue_onset_time]
+        # times = times[times >= cue_onset_time]
+
         if chance_level is None:
             chance_level = 1.0 / self.config.num_class_per_test_cond[self.config.test_condition]
         
@@ -207,7 +215,7 @@ class ResultsHandler:
         cluster_forming_p_threshold = 0.05 # TODO: change that?
         degrees_of_freedom = X.shape[0] - 1
         t_thresh = scipy.stats.t.ppf(1 - cluster_forming_p_threshold, df=degrees_of_freedom)
-        # threshold_tfce = dict(start=0, step=0.1)
+        threshold_tfce = dict(start=0, step=0.1)
         t_obs, clusters, cluster_p_values, H0 = mne.stats.permutation_cluster_1samp_test(
             X, 
             n_permutations=10000,
@@ -216,6 +224,10 @@ class ResultsHandler:
             n_jobs=-1,
             verbose=self.config.DBG
         )
+
+        # significant_points = cluster_p_values.reshape(t_obs.shape).T < 0.05
+        # print("empty")
+        # print("ff" + str(significant_points.sum()) + " points selected by TFCE ...")
         
         sig_clusters = []
         if clusters is not None:
@@ -228,6 +240,8 @@ class ResultsHandler:
                         'end': times[idx[-1]],
                         'p_val': p_val
                     })
+        
+        # print(sig_clusters)
                     
         return times, sig_clusters
     
@@ -369,7 +383,11 @@ class ResultsHandler:
             pattern_path = build_subject_file(self.config.results_path, int(subject), f"{stem}.{data_type}", create_dir=True)
 
         if data_type == 'npy':
-            return np.load(pattern_path)
+            import os
+            if os.path.exists(pattern_path):
+                return np.load(pattern_path)
+            else:
+                raise FileNotFoundError(f"File not found at: {pattern_path}")
         else:
             raise ValueError(f"Unsupported data_type: {data_type}")
 
