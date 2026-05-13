@@ -3,7 +3,7 @@
     "sessions": [1, 2, 3],
     "test_condition": ["PUD", "PUL", "PUR","PDL", "PDR", "PLR",
                        "IUD", "IUL", "IUR","IDL", "IDR", "ILR"],
-    "test_type": ["TFR_SEP", "TIME"],
+    "test_type": ["TIME", "TFR_SEP"],
     "ds_decim": null,
     "ds_rate_avg": [100],
     "avg_n_trials": [4],
