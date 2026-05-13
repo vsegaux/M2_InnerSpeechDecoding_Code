@@ -137,6 +137,13 @@ class FigureHandler:
 
     def plot_MNE_patterns(self, mne_obj, plot_times, joint_kwargs, mask=None, mask_params=None, subject=None, cond_name=None, clusters=None):
         import mne
+        figname_stem = self._build_figure_stem(f"mne_patterns_{cond_name}", subject=subject)
+        save_dir = self._figures_dir()
+        path = Path(save_dir) / Path(self._figure_name(figname_stem))
+        import os
+        if os.path.exists(path):
+            print(f"Figure already exists at {path}")
+            return
 
         averages = None
         mid_points = plot_times
