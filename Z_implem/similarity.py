@@ -51,37 +51,69 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Configuration loop")):
             full_decoding_df = pd.concat(all_decoding_scores, ignore_index=True)
             all_patterns = np.asarray(all_patterns)
             avg_patterns = np.mean(all_patterns, axis=0)
-            # focused_patterns = results_class.focus_on_decision_subspace(all_patterns, times=times)
-            times, sig_clusters = decoding_results_class.get_decoding_time_significant_mask(full_decoding_df, significance_level=0.05)
-            results_class.plot_MNE_patterns(avg_patterns, epochs, "AVG", clusters_and_pvals=sig_clusters)#clusters_and_pvals)
 
-            if cfg.num_class_per_test_cond[cfg.test_condition] == 2 and cfg.test_type == "TIME":
-                all_co_matrixes = []
-                # all_sp_matrixes = []
-                for sub_idx, subject in enumerate(cfg.subjects):
-                    cosine_matrix = results_class.get_cosine_similarity_matrix(all_patterns[sub_idx])
-                    # results_class.plot_similarity_matrix(cosine_matrix, epochs.times, subject, name="cosine_similarity")
+            if cfg.test_type == "TFR_SEP":
+                unique_freqs = full_decoding_df["freq"].unique()
+                for idx, freq in enumerate(unique_freqs):
+                    curr_patterns = avg_patterns[:, idx, :]
+                    # Decoding
+                    freq_df = full_decoding_df[full_decoding_df["freq"] == freq]
+                    times, sig_clusters = results_class.get_decoding_time_significant_mask(freq_df, significance_level=0.05)
+                    results_class.plot_MNE_patterns(curr_patterns, epochs, f"AVG_{freq}", clusters_and_pvals=sig_clusters)
+            else:
+                times, sig_clusters = decoding_results_class.get_decoding_time_significant_mask(full_decoding_df, significance_level=0.05)
+                results_class.plot_MNE_patterns(avg_patterns, epochs, "AVG", clusters_and_pvals=sig_clusters)#clusters_and_pvals)
 
-                    # spearman_matrix = results_class.get_spearman_similarity_matrix(all_patterns[sub_idx])
-                    # results_class.plot_similarity_matrix(spearman_matrix, epochs.times, subject, name="spearman_similarity")
-                    all_co_matrixes.append(cosine_matrix)
-                    # all_sp_matrixes.append(spearman_matrix)
+            if cfg.num_class_per_test_cond[cfg.test_condition] == 2:
+                if cfg.test_type == "TFR_SEP":
+                    for idx, (key, val) in enumerate(cfg.tfr_freq_bands.items()):
+                        all_co_matrixes = []
+                        curr_patterns = all_patterns[..., idx, :]
+                        print(f"Pattern shape for {key}: {curr_patterns.shape}")
 
-                all_co_matrixes = np.asarray(all_co_matrixes)
-                p_values = results_class._p_values_for_3D_array(all_co_matrixes, chance_level=0.0)
-                results_class.plot_similarity_matrix(np.mean(all_co_matrixes, axis=0), epochs.times, "AVG", name="cosine_similarity", p_values=p_values, chance_level=0.0)
+                        for sub_idx, subject in enumerate(cfg.subjects):
+                            cosine_matrix = results_class.get_cosine_similarity_matrix(curr_patterns[sub_idx])
+                            all_co_matrixes.append(cosine_matrix)
 
-                # all_sp_matrixes = np.asarray(all_sp_matrixes)
-                # p_values = results_class._p_values_for_3D_array(all_sp_matrixes, chance_level=0.0)
-                # results_class.plot_similarity_matrix(np.mean(all_sp_matrixes, axis=0), epochs.times, "AVG", name="spearman_similarity", p_values=p_values, chance_level=0.0)
+                        all_co_matrixes = np.asarray(all_co_matrixes)
+                        p_values = results_class._p_values_for_3D_array(all_co_matrixes, chance_level=0.0)
+                        results_class.plot_similarity_matrix(np.mean(all_co_matrixes, axis=0), epochs.times, "AVG", name=f"cosine_similarity_{key}", p_values=p_values, chance_level=0.0)
 
-                feature_density = results_class.compute_feature_density(all_patterns, times=times)
-                results_class.plot_scores_over_time(pd.DataFrame({
-                    "time": times,
-                    "score": feature_density,
-                    "subject": 'avg',
-                    "condition": cfg.test_condition
-                }), curve_labels="Feature Density", metric_name="Feature Density", chance_level=-1)
+                        feature_density = results_class.compute_feature_density(curr_patterns, times=times)
+                        results_class.plot_scores_over_time(pd.DataFrame({
+                            "time": times,
+                            "score": feature_density,
+                            "subject": 'avg',
+                            "condition": cfg.test_condition
+                        }), curve_labels=f"Feature Density {key}", metric_name=f"Feature Density {key}", chance_level=-1)
+                else:
+                        
+                    all_co_matrixes = []
+                    # all_sp_matrixes = []
+                    for sub_idx, subject in enumerate(cfg.subjects):
+                        cosine_matrix = results_class.get_cosine_similarity_matrix(all_patterns[sub_idx])
+                        # results_class.plot_similarity_matrix(cosine_matrix, epochs.times, subject, name="cosine_similarity")
+
+                        # spearman_matrix = results_class.get_spearman_similarity_matrix(all_patterns[sub_idx])
+                        # results_class.plot_similarity_matrix(spearman_matrix, epochs.times, subject, name="spearman_similarity")
+                        all_co_matrixes.append(cosine_matrix)
+                        # all_sp_matrixes.append(spearman_matrix)
+
+                    all_co_matrixes = np.asarray(all_co_matrixes)
+                    p_values = results_class._p_values_for_3D_array(all_co_matrixes, chance_level=0.0)
+                    results_class.plot_similarity_matrix(np.mean(all_co_matrixes, axis=0), epochs.times, "AVG", name="cosine_similarity", p_values=p_values, chance_level=0.0)
+
+                    # all_sp_matrixes = np.asarray(all_sp_matrixes)
+                    # p_values = results_class._p_values_for_3D_array(all_sp_matrixes, chance_level=0.0)
+                    # results_class.plot_similarity_matrix(np.mean(all_sp_matrixes, axis=0), epochs.times, "AVG", name="spearman_similarity", p_values=p_values, chance_level=0.0)
+
+                    feature_density = results_class.compute_feature_density(all_patterns, times=times)
+                    results_class.plot_scores_over_time(pd.DataFrame({
+                        "time": times,
+                        "score": feature_density,
+                        "subject": 'avg',
+                        "condition": cfg.test_condition
+                    }), curve_labels="Feature Density", metric_name="Feature Density", chance_level=-1)
 
         del epochs
         gc.collect()

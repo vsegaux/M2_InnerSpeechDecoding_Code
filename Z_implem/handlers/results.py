@@ -71,19 +71,30 @@ class ResultsHandler:
             cond_name = condition_names[idx]
             cond_name = cond_name.split('/')[-1] if '/' in cond_name else cond_name
 
-            if condition_data.ndim == 3: # TFR
-                # TODO: display for each freq band, ideally on the same plot
-                if self.config.DBG: print(f"Averaging across frequencies for plot: {cond_name}")
-                condition_data = np.mean(condition_data, axis=1)
+            if self.config.test_type == "TFR_SEP" and condition_data.ndim == 3:
+                print(f"Condition data shape for {condition_data.shape}")
+                # condition_data = np.mean(condition_data, axis=1)
+                for idx, (key, val) in enumerate(self.config.tfr_freq_bands.items()):
+                    curr_data = condition_data[:, idx, :]
+                    cur_name = f"{cond_name}_{key}"
 
-            evoked_data = condition_data
-            mask = None
-            mask_params = None
+                    evoked_data = curr_data
+                    mask = None
+                    mask_params = None
 
-            with mne.use_log_level('WARNING'):
-                mne_obj = mne.EvokedArray(evoked_data, epochs.info, tmin=epochs.times[0])
+                    with mne.use_log_level('WARNING'):
+                        mne_obj = mne.EvokedArray(evoked_data, epochs.info, tmin=epochs.times[0])
 
-            self.fig_handler.plot_MNE_patterns(mne_obj, plot_times, joint_kwargs, mask, mask_params, subject, cond_name=cond_name, clusters=clusters_and_pvals)
+                    self.fig_handler.plot_MNE_patterns(mne_obj, plot_times, joint_kwargs, mask, mask_params, subject, cond_name=cur_name, clusters=clusters_and_pvals)
+            else:
+                evoked_data = condition_data
+                mask = None
+                mask_params = None
+
+                with mne.use_log_level('WARNING'):
+                    mne_obj = mne.EvokedArray(evoked_data, epochs.info, tmin=epochs.times[0])
+
+                self.fig_handler.plot_MNE_patterns(mne_obj, plot_times, joint_kwargs, mask, mask_params, subject, cond_name=cond_name, clusters=clusters_and_pvals)
 
     def plot_pattern_hist(self, patterns, epochs, subject=None, bins=50):
             import numpy as np
@@ -542,36 +553,48 @@ class ResultsHandler:
                 return self._load_auxiliary_data(f"MNE_patterns", subject=subject)
             except FileNotFoundError:
                 if self.config.DBG: print(f"No existing sensor contribution patterns found for Subject {subject}. Computing new ones...")
+        
+        
+        if self.config.test_type == "TFR_SEP":
+            # given estimator is actually a list of estimators
+            patterns = []
+            # for key, freqs in self.config.tfr_freq_bands.items()])
+            for idx, (key, val) in enumerate(self.config.tfr_freq_bands.items()):
+                patterns.append(get_coef(fitted_time_decoder[idx], "patterns_", inverse_transform=True))
+                # self._save_auxiliary_data(patterns, f"MNE_patterns_{key}", subject=subject)
+            patterns = np.stack(patterns, axis=1)
+            self._save_auxiliary_data(patterns, f"MNE_patterns", subject=subject)
 
         # may have 128*2 rows because of Hilbert transform (real:imaginary)
         # handle vectorizer correcly
-        patterns = get_coef(fitted_time_decoder, "patterns_", inverse_transform=True)
+        else:
+            patterns = get_coef(fitted_time_decoder, "patterns_", inverse_transform=True)
 
-        n_conditions = len(np.unique(epochs.events[:, -1]))
+        # n_conditions = len(np.unique(epochs.events[:, -1]))
         
-        if self.config.DBG: print(f"Obtained patterns shape: {patterns.shape}")
-        # TIME data: pattern shape (n_conditions, n_channels, n_times)
-        # TIME data with 2 conditions: (n_channels, n_times)
-        # TFR data: pattern shape (n_freqs, n_channels, n_conditions, n_times)
-        # TFR data with 2 conditions: pattern shape (n_channels, n_freqs, n_times)
-        if (self.config.test_type == "TFR") and patterns.shape[2] == n_conditions:
-            patterns = np.transpose(patterns, (2, 1, 0, 3))
-            if self.config.DBG: print(f"Transposed TFR patterns shape: {patterns.shape}")
-        # TODO: Handle TFR_SEP case
+        # if self.config.DBG: print(f"Obtained patterns shape: {patterns.shape}")
+        # # TIME data: pattern shape (n_conditions, n_channels, n_times)
+        # # TIME data with 2 conditions: (n_channels, n_times)
+        # # TFR data: pattern shape (n_freqs, n_channels, n_conditions, n_times)
+        # # TFR data with 2 conditions: pattern shape (n_channels, n_freqs, n_times)
+        # if (self.config.test_type == "TFR") and patterns.shape[2] == n_conditions:
+        #     patterns = np.transpose(patterns, (2, 1, 0, 3))
+        #     if self.config.DBG: print(f"Transposed TFR patterns shape: {patterns.shape}")
+        # # TODO: Handle TFR_SEP case
 
-        n_expected_chans = epochs.info['nchan']
-        current_chans = patterns.shape[1] if len(patterns.shape) > 2 else patterns.shape[0]
-        if current_chans == 2 * n_expected_chans:
-            if self.config.DBG: print("Recovering envelop from real+imaginary data")
-            real_part = patterns[:, :n_expected_chans, ...] if len(patterns.shape) > 2 else patterns[:n_expected_chans, ...]
-            imag_part = patterns[:, n_expected_chans:, ...] if len(patterns.shape) > 2 else patterns[n_expected_chans:, ...]
-            patterns_magnitude  = np.sqrt(real_part**2 + imag_part**2)
-            pattern_phase = np.arctan2(imag_part, real_part)
-            patterns = patterns_magnitude
+        # n_expected_chans = epochs.info['nchan']
+        # current_chans = patterns.shape[1] if len(patterns.shape) > 2 else patterns.shape[0]
+        # if current_chans == 2 * n_expected_chans:
+        #     if self.config.DBG: print("Recovering envelop from real+imaginary data")
+        #     real_part = patterns[:, :n_expected_chans, ...] if len(patterns.shape) > 2 else patterns[:n_expected_chans, ...]
+        #     imag_part = patterns[:, n_expected_chans:, ...] if len(patterns.shape) > 2 else patterns[n_expected_chans:, ...]
+        #     patterns_magnitude  = np.sqrt(real_part**2 + imag_part**2)
+        #     pattern_phase = np.arctan2(imag_part, real_part)
+        #     patterns = patterns_magnitude
         
-        if self.config.DBG: print(f"Final patterns shape: {patterns.shape}")
+        # if self.config.DBG: print(f"Final patterns shape: {patterns.shape}")
 
-        self._save_auxiliary_data(patterns, f"MNE_patterns", subject=subject)
+            self._save_auxiliary_data(patterns, f"MNE_patterns", subject=subject)
 
         return patterns
 
