@@ -157,6 +157,9 @@ class FigureHandler:
             mid_points = np.asarray(mid_points)
             averages = np.asarray(averages)
 
+            if len(mid_points) == 0:
+                return
+
             nrows = round(np.sqrt(len(mid_points)))
             ncols = round(len(mid_points) / nrows)
 
