@@ -161,13 +161,16 @@ class FigureHandler:
             for cluster in clusters:
                 mid_points.append((cluster['end'] + cluster['start'])/2)
                 averages.append(cluster['end'] - cluster['start'])
+            # # for cluster in clusters:
+            # mid_points.append((clusters[-1]['end'] + clusters[0]['start'])/2)
+            # averages.append(clusters[-1]['end'] - clusters[0]['start'])
             mid_points = np.asarray(mid_points)
             averages = np.asarray(averages)
 
             if len(mid_points) == 0:
                 return
 
-            nrows = round(np.sqrt(len(mid_points)))
+            nrows = round(np.sqrt(len(mid_points))) + 1
             ncols = round(len(mid_points) / nrows)
 
         with mne.use_log_level('WARNING'):
@@ -184,7 +187,7 @@ class FigureHandler:
                 time_unit="s",
                 time_format="%0.3f s",
                 ch_type="eeg",
-                scalings=1e6,
+                scalings=1e6 if self.config.test_type == "TIME" else 1e3,
                 units="AU",
                 image_interp="nearest",
                 contours=False,
