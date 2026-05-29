@@ -25,7 +25,7 @@ class RDMHandler:
     def __init__(self, config: Configuration):
         self.config = config
 
-        self.common_dir = Path(self.config.results_path).parent / "RDM"
+        self.common_dir = Path(self.config.results_path).parent.parent / "RDM"
 
         self.fig_handler = FigureHandler(config)
 
@@ -293,6 +293,8 @@ class RDMHandler:
                 self.fig_handler.plot_rdm(visual_df.to_numpy(dtype=float), items=self.words_es, rdm_type_str=f"Visual_{i}", dir_override=dir_override)
             return orthographic_df, phonological_df, semantic_df, axis_df, visual_dfs
         except FileNotFoundError:
+            print("Reference RDM files not found.")
+            input()
             pass
 
         orthographic_rdm = self._build_rdm_from_strings(self.words_es)
@@ -336,36 +338,69 @@ class RDMHandler:
 
     def build_decoding_rdm(self, pair_dict : dict):
         # pair_dict[condition] => (time, score, subject, condition)
+        has_freq = "freq" in pair_dict["PUD"].columns
 
         # A bit dirty...
         subjects = np.sort(pair_dict["PUD"]["subject"].unique())
         n_times = len(np.sort(pair_dict["PUD"]["time"].unique()))
         n_subs = len(subjects)
 
-        vect_inner_subj = np.zeros((n_subs, len(self.covert_conditions), n_times))
-        vect_pron_subj = np.zeros((n_subs, len(self.overt_conditions), n_times))
+        if has_freq:
+            # You can also explicitly use self.config.tfr_freq_bands here if preferred
+            freqs = np.sort(pair_dict["PUD"]["freq"].unique())
+            n_freqs = len(freqs) # Should be 3 based on your tfr_freq_bands
+            
+            vect_inner_subj = np.zeros((n_subs, n_freqs, len(self.covert_conditions), n_times))
+            vect_pron_subj = np.zeros((n_subs, n_freqs, len(self.overt_conditions), n_times))
+        else:
+            vect_inner_subj = np.zeros((n_subs, len(self.covert_conditions), n_times))
+            vect_pron_subj = np.zeros((n_subs, len(self.overt_conditions), n_times))
         
         for i, pair in enumerate(self.covert_conditions):
             for s_idx, subj in enumerate(subjects):
-                subj_data = pair_dict[pair][pair_dict[pair]["subject"] == subj]
-                vect_inner_subj[s_idx, i, :] = subj_data.sort_values("time")["score"].values
+                if has_freq:
+                    for f_idx, freq in enumerate(freqs):
+                        mask = (pair_dict[pair]["subject"] == subj) & (pair_dict[pair]["freq"] == freq)
+                        subj_data = pair_dict[pair][mask]
+                        vect_inner_subj[s_idx, f_idx, i, :] = subj_data.sort_values("time")["score"].values
+                else:
+                    subj_data = pair_dict[pair][pair_dict[pair]["subject"] == subj]
+                    vect_inner_subj[s_idx, i, :] = subj_data.sort_values("time")["score"].values
             
         for i, pair in enumerate(self.overt_conditions):
             for s_idx, subj in enumerate(subjects):
-                subj_data = pair_dict[pair][pair_dict[pair]["subject"] == subj]
-                vect_pron_subj[s_idx, i, :] = subj_data.sort_values("time")["score"].values
+                if has_freq:
+                    for f_idx, freq in enumerate(freqs):
+                        mask = (pair_dict[pair]["subject"] == subj) & (pair_dict[pair]["freq"] == freq)
+                        subj_data = pair_dict[pair][mask]
+                        vect_pron_subj[s_idx, f_idx, i, :] = subj_data.sort_values("time")["score"].values
+                else:
+                    subj_data = pair_dict[pair][pair_dict[pair]["subject"] == subj]
+                    vect_pron_subj[s_idx, i, :] = subj_data.sort_values("time")["score"].values
 
-        inner_rdms = np.zeros((n_subs, len(self.words_es), len(self.words_es), n_times))
-        pron_rdms = np.zeros((n_subs, len(self.words_es), len(self.words_es), n_times))
+        n_words = len(self.words_es)
+        
+        if has_freq:
+            inner_rdms = np.zeros((n_subs, n_freqs, n_words, n_words, n_times))
+            pron_rdms = np.zeros((n_subs, n_freqs, n_words, n_words, n_times))
+        else:
+            inner_rdms = np.zeros((n_subs, n_words, n_words, n_times))
+            pron_rdms = np.zeros((n_subs, n_words, n_words, n_times))
         
         # Dirty again...
         # ["UD", "UL", "UR","DL", "DR", "LR"]
         row_idx, col_idx = [0, 0, 0, 1, 1, 2], [1, 2, 3, 2, 3, 3]
 
-        inner_rdms[:, row_idx, col_idx, :] = vect_inner_subj # Upper triangle
-        inner_rdms[:, col_idx, row_idx, :] = vect_inner_subj # Lower triangle
-        pron_rdms[:, row_idx, col_idx, :] = vect_pron_subj
-        pron_rdms[:, col_idx, row_idx, :] = vect_pron_subj
+        if has_freq:
+            inner_rdms[:, :, row_idx, col_idx, :] = vect_inner_subj 
+            inner_rdms[:, :, col_idx, row_idx, :] = vect_inner_subj 
+            pron_rdms[:, :, row_idx, col_idx, :] = vect_pron_subj
+            pron_rdms[:, :, col_idx, row_idx, :] = vect_pron_subj
+        else:
+            inner_rdms[:, row_idx, col_idx, :] = vect_inner_subj 
+            inner_rdms[:, col_idx, row_idx, :] = vect_inner_subj 
+            pron_rdms[:, row_idx, col_idx, :] = vect_pron_subj
+            pron_rdms[:, col_idx, row_idx, :] = vect_pron_subj
 
         return inner_rdms, pron_rdms
 
