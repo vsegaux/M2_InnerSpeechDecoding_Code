@@ -883,6 +883,36 @@ class ResultsHandler:
 
         return cosine_matrix
     
+    def get_cosine_similarity_matrix_double_pattern(self, patternsA, patternsB):
+        # Credits: https://github.com/TheNeuromancer/CoefficientGeometry/blob/main/standalone_functions.py L168
+        # """
+        # Compute cosine distance between each pair of patterns,
+        # Parameters:
+        # - patterns: array of shape (n_sensors, n_times)
+        # Returns:
+        # - cosine_matrix: cosine similarities between each pair of patterns
+        # """
+
+        # Setting patterns shape to (n_times, n_sensors), since computed patterns are (n_sensors, n_times) initially
+        patternsA = patternsA.T
+        patternsB = patternsB.T
+
+        if patternsA.ndim == 2 and patternsB.ndim == 2:
+            n_times, n_sensors = patternsA.shape
+        else:
+            raise ValueError("patterns with more than 2 dimensions not supported yet.")
+
+        cosine_matrix = np.zeros((n_times, n_times))
+        for t1 in range(n_times):
+            w1 = patternsA[t1]
+            for t2 in range(n_times):
+                w2 = patternsB[t2]           
+                cos_dist = cosine(w1, w2)
+                # angle = np.arccos(1 - cos_dist)
+                cosine_matrix[t1, t2] = 1 - cos_dist # np.degrees(angle) # 
+
+        return cosine_matrix
+    
     def get_spearman_similarity_matrix(self, patterns):
         # Setting patterns shape to (n_times, n_sensors), since computed patterns are (n_sensors, n_times) initially
         patterns = patterns.T

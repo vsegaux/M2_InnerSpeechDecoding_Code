@@ -4,11 +4,20 @@ from matplotlib.figure import Figure
 import matplotlib.pyplot as plt
 import numpy as np
 import seaborn as sns
+sns.set_context("talk")
 import pandas as pd
 from mne_rsa import plot_rdms
 
 import handlers.path as PathLib
 from handlers.config import Configuration
+
+
+AXIS_LABEL_FONT_SIZE = 16
+TICK_LABEL_FONT_SIZE = 16
+LEGEND_FONT_SIZE = 16
+ANNOTATION_FONT_SIZE = 16
+COLORBAR_LABEL_FONT_SIZE = 16
+COLORBAR_TICK_FONT_SIZE = 16
 
 
 class FigureHandler:
@@ -99,8 +108,9 @@ class FigureHandler:
             vmax=clim[1]
         )
         
-        ax.set_xlabel('Testing time (s)')
-        ax.set_ylabel('Training time (s)')
+        ax.set_xlabel('Testing time (s)', fontsize=AXIS_LABEL_FONT_SIZE)
+        ax.set_ylabel('Training time (s)', fontsize=AXIS_LABEL_FONT_SIZE)
+        ax.tick_params(axis="both", labelsize=TICK_LABEL_FONT_SIZE)
 
         if len(subjects) == 1:
             subject_id = subjects[0]
@@ -115,7 +125,7 @@ class FigureHandler:
             title += f" | {freq_label}"
             save_kwargs["freq"] = freq_label
 
-        ax.set_title(self.make_full_title(title), fontweight="bold")
+        # ax.set_title(self.make_full_title(title), fontweight="bold")
 
         ax.axhline(stim_onset, color="k")
         ax.axvline(stim_onset, color="k")
@@ -124,7 +134,8 @@ class FigureHandler:
         ax.axline((stim_offset, stim_offset), slope=1, color="k")
 
         cbar = plt.colorbar(im, ax=ax)
-        cbar.set_label("Decoding accuracy (AUC)")
+        cbar.set_label("Decoding accuracy (AUC)", fontsize=COLORBAR_LABEL_FONT_SIZE)
+        cbar.ax.tick_params(labelsize=COLORBAR_TICK_FONT_SIZE)
 
         if p_values is not None:
             significant_mask = p_values < .05
@@ -218,10 +229,11 @@ class FigureHandler:
 
         title_str = self.make_full_title(f"MNE Patterns Distribution {self._subject_label(subject)}")
             
-        ax.set_title(title_str)
-        ax.set_xlabel("Pattern Weights")
-        ax.set_ylabel("Count")
-        ax.legend()
+        # ax.set_title(title_str)
+        ax.set_xlabel("Pattern Weights", fontsize=AXIS_LABEL_FONT_SIZE)
+        ax.set_ylabel("Count", fontsize=AXIS_LABEL_FONT_SIZE)
+        ax.tick_params(axis="both", labelsize=TICK_LABEL_FONT_SIZE)
+        ax.legend(fontsize=LEGEND_FONT_SIZE)
         ax.grid(axis='y', alpha=0.3)
         fig.tight_layout()
 
@@ -248,8 +260,9 @@ class FigureHandler:
             vmax=clim[1]
         )
 
-        ax.set_xlabel('Testing time (s)')
-        ax.set_ylabel('Training time (s)')
+        ax.set_xlabel('Testing time (s)', fontsize=AXIS_LABEL_FONT_SIZE)
+        ax.set_ylabel('Training time (s)', fontsize=AXIS_LABEL_FONT_SIZE)
+        ax.tick_params(axis="both", labelsize=TICK_LABEL_FONT_SIZE)
 
         ax.axhline(self.config.stim_onset, color="k")
         ax.axvline(self.config.stim_onset, color="k")
@@ -258,14 +271,15 @@ class FigureHandler:
         # ax.axline((self.config.stim_offset, self.config.stim_offset), slope=1, color="k")
 
         title_stem = f"{name.replace('_', ' ').title()} Matrix ({self._subject_label(subject)})"
-        ax.set_title(self.make_full_title(title_stem), fontweight="bold")
+        # ax.set_title(self.make_full_title(title_stem), fontweight="bold")
 
         if p_values is not None:
             significant_mask = p_values < .05
             ax.contour(times, times, significant_mask, colors="black", linewidths=1)
 
         cbar = plt.colorbar(im, ax=ax)
-        cbar.set_label(name.replace('_', ' ').title())
+        cbar.set_label(name.replace('_', ' ').title(), fontsize=COLORBAR_LABEL_FONT_SIZE)
+        cbar.ax.tick_params(labelsize=COLORBAR_TICK_FONT_SIZE)
         plt.tight_layout()
         fig_stem = f"{name}"
         self.save_figure(fig, fig_stem, subject=subject, dpi=200)
@@ -284,11 +298,12 @@ class FigureHandler:
             cmap="viridis",
             square=True,
             cbar_kws={"label": "Dissimilarity"},
+            annot_kws={"size": ANNOTATION_FONT_SIZE},
             vmin=0,
             vmax=1 # np.max(rdm) if np.max(rdm) > 0 else 1
             )
         title = f"{rdm_type_str} RDM {self._subject_label(subject)}"
-        plt.title(title)
+        # plt.title(title)
         plt.tight_layout()
 
         self.save_figure(fig, f"{rdm_type_str.lower()}_rdm", subject=subject, dpi=200, dir_override=dir_override)
@@ -345,14 +360,14 @@ class FigureHandler:
                 xticklabels=words,
                 yticklabels=words,
                 annot=True,
-                annot_kws={"size": 8}, # Reduced text size so 4x4 numbers fit in a grid
+                annot_kws={"size": ANNOTATION_FONT_SIZE},
                 cmap="viridis",
                 square=True,
                 vmin=vmin,
                 vmax=vmax,
                 cbar=False # Turn off individual colorbars
             )
-            ax.set_title(label, pad=10)
+            # ax.set_title(label, pad=10)
         # to hide unused plots
         for j in range(i + 1, len(axes)):
             axes[j].axis('off')
@@ -360,7 +375,8 @@ class FigureHandler:
         sm = plt.cm.ScalarMappable(cmap="viridis", norm=plt.Normalize(vmin=vmin, vmax=vmax))
         sm.set_array([])
         cbar = fig.colorbar(sm, ax=axes, orientation='vertical', fraction=0.03, pad=0.02, aspect=30)
-        cbar.set_label("Dissimilarity", size=12)
+        cbar.set_label("Dissimilarity", fontsize=COLORBAR_LABEL_FONT_SIZE)
+        cbar.ax.tick_params(labelsize=COLORBAR_TICK_FONT_SIZE)
 
         safe_title = title.lower().replace(' ', '_') if title else "rdm"
         self.save_figure(fig, safe_title, subject=subject, dpi=200, dir_override=dir_override)
@@ -446,21 +462,22 @@ class FigureHandler:
                     mid_time, text_y + pos_mult * (ymax - ymin),
                     p_str, 
                     ha='center', va='bottom', 
-                    fontsize=10, weight='bold', color="k"
+                    fontsize=ANNOTATION_FONT_SIZE, weight='bold', color="k"
                 )
 
-        ax.set_title(
-            self.make_full_title(title) if make_full_title else title,
-            size=12,
-            weight=700,
-        )
-        ax.set_xlabel("Time (s)", size=12)
-        ax.set_ylabel(metric_name, size=12)
+        # ax.set_title(
+        #     self.make_full_title(title) if make_full_title else title,
+        #     size=12,
+        #     weight=700,
+        # )
+        ax.set_xlabel("Time (s)", fontsize=AXIS_LABEL_FONT_SIZE)
+        ax.set_ylabel(metric_name, fontsize=AXIS_LABEL_FONT_SIZE)
+        ax.tick_params(axis="both", labelsize=TICK_LABEL_FONT_SIZE)
         
         # Ensure legend doesn't show duplicate entries
         handles, labels = ax.get_legend_handles_labels()
         by_label = dict(zip(labels, handles))
-        ax.legend(by_label.values(), by_label.keys(), loc="upper right")
+        ax.legend(by_label.values(), by_label.keys(), loc="upper right", fontsize=LEGEND_FONT_SIZE)
         
         plt.tight_layout()
 
