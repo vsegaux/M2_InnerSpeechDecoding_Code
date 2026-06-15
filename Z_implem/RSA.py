@@ -2,6 +2,7 @@ from handlers.config import Configuration
 from handlers.data import NietoDataLoader
 from handlers.rdm import RDMHandler
 from handlers.analysis import AnalysisHandler
+from handlers.results import ResultsHandler
 import copy
 from tqdm import tqdm
 import argparse
@@ -193,20 +194,35 @@ for idx, ref_rdm in enumerate(tqdm(ref_rdms, desc="Reference RDMs comparison")):
 
 print("Saving figures...")
 
-dec_covert_labels = [f"DECODING Covert - {label}" for label in ref_labels]
-dec_overt_labels = [f"DECODING Overt - {label}" for label in ref_labels]
+dec_covert_labels = [f"Covert - {label}" for label in ref_labels]
+dec_overt_labels = [f"Overt - {label}" for label in ref_labels]
+covert_r_handler = ResultsHandler(covert_cfg)
+overt_r_handler = ResultsHandler(overt_cfg)
 if has_freq:
     for f_idx, (freq, _) in enumerate(configs[0].tfr_freq_bands.items()):
         
         freq_covert_dfs = [df[df["freq"] == freq] for df in dec_covert_comparison_dfs]
         freq_overt_dfs = [df[df["freq"] == freq] for df in dec_overt_comparison_dfs]
+
+        cov_sig_clusters = []
+        for ref_df in freq_covert_dfs:
+            times, clusters = covert_r_handler.get_decoding_time_significant_mask(ref_df, significance_level=0.05, chance_level=0.0)
+            cov_sig_clusters.extend(clusters)
         
+        ov_sig_clusters = []
+        for label, ref_df in enumerate(freq_overt_dfs): 
+            times, clusters = overt_r_handler.get_decoding_time_significant_mask(ref_df, significance_level=0.05, chance_level=0.0)
+            if len(clusters) > 0:
+                print(f"Significant clusters found for frequency {freq} in overt condition. {ref_labels[label]}")
+            ov_sig_clusters.extend(clusters)
+
         rdm_handler.fig_handler.plot_scores(
             freq_covert_dfs, 
             dec_covert_labels, 
             chance_level=0.0, 
             metric_name=f"Decoding Covert RSA ({metric})_{freq}", 
             make_full_title=False, 
+            sig_clusters=cov_sig_clusters,
             dir_override=rdm_handler.get_res_fig_dir_override()
         )
         rdm_handler.fig_handler.plot_scores(
@@ -215,15 +231,27 @@ if has_freq:
             chance_level=0.0, 
             metric_name=f"Decoding Overt RSA ({metric})_{freq}", 
             make_full_title=False, 
+            sig_clusters=ov_sig_clusters,
             dir_override=rdm_handler.get_res_fig_dir_override()
         )
 else:
+
+    cov_sig_clusters = []
+    for ref_df in dec_covert_comparison_dfs:
+        times, clusters = covert_r_handler.get_decoding_time_significant_mask(ref_df, significance_level=0.05, chance_level=0.0)
+        cov_sig_clusters.extend(clusters)
+    
+    ov_sig_clusters = []
+    for ref_df in dec_overt_comparison_dfs: 
+        times, clusters = overt_r_handler.get_decoding_time_significant_mask(ref_df, significance_level=0.05, chance_level=0.0)
+        ov_sig_clusters.extend(clusters)
     rdm_handler.fig_handler.plot_scores(
         dec_covert_comparison_dfs, 
         dec_covert_labels, 
         chance_level=0.0, 
         metric_name=f"Decoding Covert RSA ({metric})", 
         make_full_title=False, 
+        sig_clusters=cov_sig_clusters,
         dir_override=rdm_handler.get_res_fig_dir_override()
     )
     
@@ -233,6 +261,7 @@ else:
         chance_level=0.0, 
         metric_name=f"Decoding Overt RSA ({metric})", 
         make_full_title=False, 
+        sig_clusters=ov_sig_clusters,
         dir_override=rdm_handler.get_res_fig_dir_override()
     )
 

@@ -10,6 +10,7 @@ import numpy as np
 import copy
 
 do_generalize = False
+do_similarity = True
 do_cove = True
 
 parser = argparse.ArgumentParser()
@@ -54,8 +55,8 @@ for run_idx, test_cond_ in enumerate(tqdm(ove_pairs, desc="Overt pairs loop")):
 
         # Similarity
         # decoding_estimator = no_hil_analysis_class.fit_decoding_model(epochs, subject, is_generalizing=False)
-        # patterns = no_hil_results_class.get_MNE_patterns(None, None, subject)
-        # all_patterns.append(patterns)
+        patterns = no_hil_results_class.get_MNE_patterns(None, None, subject)
+        all_patterns.append(patterns)
 
         # Decoding
         subj_decoding_df = analysis_class.run_decoding(None, subject, is_generalizing=False, use_cache=True)
@@ -70,7 +71,7 @@ for run_idx, test_cond_ in enumerate(tqdm(ove_pairs, desc="Overt pairs loop")):
 
         if len(all_decoding_scores) == len(cur_conf.subjects):
             # Similarity
-            # ove_patterns.append(np.array(all_patterns).mean(axis=0)) # avg patterns accros subjects for each condition
+            ove_patterns.append(np.array(all_patterns)) #NO avg patterns accros subjects for each condition
 
             # Decoding
             full_decoding_df = pd.concat(all_decoding_scores, ignore_index=True)
@@ -131,7 +132,7 @@ if do_cove:
 
             if len(all_decoding_scores) == len(cur_conf.subjects):
                 # Similarity
-                cov_patterns.append(np.array(all_patterns).mean(axis=0)) # avg patterns accros subjects for each condition
+                cov_patterns.append(np.array(all_patterns)) #NO avg patterns accros subjects for each condition
 
                 # Decoding
                 full_decoding_df = pd.concat(all_decoding_scores, ignore_index=True)
@@ -163,8 +164,13 @@ def average_score_dfs(df_list, new_condition_label):
     
     return avg_df
 
-# ove_avg_patterns = np.asarray(ove_patterns).mean(axis=0) # Average accros subjects AND 6 condition pairs
-if do_cove: cov_avg_patterns = np.asarray(cov_patterns).mean(axis=0)
+print(f"Overt Average Shape: {np.asarray(ove_patterns).shape}")
+
+sep_subj_ove_patterns = np.asarray(ove_patterns).mean(axis=0) # just avg 6 conditions
+ove_avg_patterns = sep_subj_ove_patterns.mean(axis=0) # Average 6 condition pairs AND subjects
+if do_cove:
+    sep_subj_cov_patterns = np.asarray(cov_patterns).mean(axis=0)
+    cov_avg_patterns = np.asarray(sep_subj_cov_patterns).mean(axis=0)
 
 ove_avg_dfs = average_score_dfs(ove_dfs, new_condition_label="Overt_AVG")
 if do_cove: cov_avg_dfs = average_score_dfs(cov_dfs, new_condition_label="Covert_AVG")
@@ -186,10 +192,19 @@ results_class = ResultsHandler(ove_cfg)
 if ove_cfg.test_type == "TFR_SEP":
     unique_freqs = ove_avg_dfs["freq"].unique()
     for i, freq in enumerate(unique_freqs):
+        cosin_matrixes = []
+        for subj in range(np.asarray(sep_subj_ove_patterns).shape[0]):
+            cosine_matrix = results_class.get_cosine_similarity_matrix(sep_subj_ove_patterns[subj, i, :])
+            cosin_matrixes.append(cosine_matrix)
+        
+        all_co_matrixes = np.asarray(cosin_matrixes)
+        p_values = results_class._p_values_for_3D_array(all_co_matrixes, chance_level=0.0)
+        results_class.plot_similarity_matrix(np.mean(all_co_matrixes, axis=0), epochs.times, "AVG", name=f"cosine_similarity_{freq}", p_values=p_values, chance_level=0.0)
+
         freq_df = ove_avg_dfs[ove_avg_dfs["freq"] == freq]
         times, sig_clusters = results_class.get_decoding_time_significant_mask(freq_df, significance_level=0.05, chance_level=0.5)
         results_class.plot_scores_over_time(freq_df, sig_clusters=sig_clusters, freq_label=f"{freq}", chance_level=0.5)
-        # results_class.plot_MNE_patterns(ove_avg_patterns[:,i,:], epochs, f"{freq}", clusters_and_pvals=sig_clusters, no_shape_standarization=True)
+        results_class.plot_MNE_patterns(ove_avg_patterns[:,i,:], epochs, f"{freq}", clusters_and_pvals=sig_clusters, no_shape_standarization=True)
         if do_generalize:
             freq_generalization_df = ove_g_avg_dfs[ove_g_avg_dfs["freq"] == freq]
             p_values = results_class.get_generalization_p_values(freq_generalization_df, chance_level=0.5)
@@ -208,7 +223,16 @@ if ove_cfg.test_type == "TFR_SEP":
 else:
     times, sig_clusters = results_class.get_decoding_time_significant_mask(ove_avg_dfs, significance_level=0.05, chance_level=0.5)
     results_class.plot_scores_over_time(ove_avg_dfs, sig_clusters=sig_clusters, chance_level=0.5)
-    # results_class.plot_MNE_patterns(ove_avg_patterns, epochs, "AVG", clusters_and_pvals=sig_clusters, no_shape_standarization=True)
+    results_class.plot_MNE_patterns(ove_avg_patterns, epochs, "AVG", clusters_and_pvals=sig_clusters, no_shape_standarization=True)
+
+    cosin_matrixes = []
+    for subj in range(np.asarray(sep_subj_ove_patterns).shape[0]):
+        cosine_matrix = results_class.get_cosine_similarity_matrix(sep_subj_ove_patterns[subj, :])
+        cosin_matrixes.append(cosine_matrix)
+    
+    all_co_matrixes = np.asarray(cosin_matrixes)
+    p_values = results_class._p_values_for_3D_array(all_co_matrixes, chance_level=0.0)
+    results_class.plot_similarity_matrix(np.mean(all_co_matrixes, axis=0), epochs.times, "AVG", name=f"cosine_similarity", p_values=p_values, chance_level=0.0)
 
     if do_generalize:
         p_values = results_class.get_generalization_p_values(ove_g_avg_dfs, chance_level=0.5)
@@ -223,6 +247,15 @@ if do_cove:
     if cov_cfg.test_type == "TFR_SEP":
         unique_freqs = cov_avg_dfs["freq"].unique()
         for i, freq in enumerate(unique_freqs):
+            cosin_matrixes = []
+            for subj in range(np.asarray(sep_subj_cov_patterns).shape[0]):
+                cosine_matrix = results_class.get_cosine_similarity_matrix(sep_subj_cov_patterns[subj, i, :])
+                cosin_matrixes.append(cosine_matrix)
+            
+            all_co_matrixes = np.asarray(cosin_matrixes)
+            p_values = results_class._p_values_for_3D_array(all_co_matrixes, chance_level=0.0)
+            results_class.plot_similarity_matrix(np.mean(all_co_matrixes, axis=0), epochs.times, "AVG", name=f"cosine_similarity_{freq}", p_values=p_values, chance_level=0.0)
+
             freq_df = cov_avg_dfs[cov_avg_dfs["freq"] == freq]
             times, sig_clusters = results_class.get_decoding_time_significant_mask(freq_df, significance_level=0.05, chance_level=0.5)
             results_class.plot_scores_over_time(freq_df, sig_clusters=sig_clusters, freq_label=f"{freq}", chance_level=0.5)
@@ -247,6 +280,45 @@ if do_cove:
         results_class.plot_scores_over_time(cov_avg_dfs, sig_clusters=sig_clusters, chance_level=0.5)
         results_class.plot_MNE_patterns(cov_avg_patterns, epochs, "AVG", clusters_and_pvals=sig_clusters, no_shape_standarization=True)
 
+        cosin_matrixes = []
+        for subj in range(np.asarray(sep_subj_cov_patterns).shape[0]):
+            cosine_matrix = results_class.get_cosine_similarity_matrix(sep_subj_cov_patterns[subj, :])
+            cosin_matrixes.append(cosine_matrix)
+        
+        all_co_matrixes = np.asarray(cosin_matrixes)
+        p_values = results_class._p_values_for_3D_array(all_co_matrixes, chance_level=0.0)
+        results_class.plot_similarity_matrix(np.mean(all_co_matrixes, axis=0), epochs.times, "AVG", name=f"cosine_similarity", p_values=p_values, chance_level=0.0)
+
+
         if do_generalize:
             p_values = results_class.get_generalization_p_values(cov_g_avg_dfs, chance_level=0.5)
             results_class.plot_generalization_results(cov_g_avg_dfs, p_values=p_values, chance_level=0.5)
+
+
+# Cross-cond cosine similarity matrix:
+cov_cfg = copy.deepcopy(base_config)
+cov_cfg.test_condition = "IUDLR"
+cov_cfg.recompute(dir_override=f"{res_folder_override}/IUDLR_{base_config.test_type}")
+print(cov_cfg.results_path)
+results_class = ResultsHandler(cov_cfg)
+if cov_cfg.test_type == "TFR_SEP":
+    unique_freqs = cov_avg_dfs["freq"].unique()
+    for i, freq in enumerate(unique_freqs):
+        cosin_matrixes = []
+        for subj in range(np.asarray(sep_subj_cov_patterns).shape[0]):
+            cosine_matrix = results_class.get_cosine_similarity_matrix_double_pattern(sep_subj_ove_patterns[subj, i, :], sep_subj_cov_patterns[subj, i, :])
+            cosin_matrixes.append(cosine_matrix)
+        
+        all_co_matrixes = np.asarray(cosin_matrixes)
+        p_values = results_class._p_values_for_3D_array(all_co_matrixes, chance_level=0.0)
+        results_class.plot_similarity_matrix(np.mean(all_co_matrixes, axis=0), epochs.times, "AVG", name=f"CC_cosine_similarity_{freq}", p_values=p_values, chance_level=0.0)
+
+else:
+    cosin_matrixes = []
+    for subj in range(np.asarray(sep_subj_cov_patterns).shape[0]):
+        cosine_matrix = results_class.get_cosine_similarity_matrix_double_pattern(sep_subj_ove_patterns[subj, :], sep_subj_cov_patterns[subj, :])
+        cosin_matrixes.append(cosine_matrix)
+    
+    all_co_matrixes = np.asarray(cosin_matrixes)
+    p_values = results_class._p_values_for_3D_array(all_co_matrixes, chance_level=0.0)
+    results_class.plot_similarity_matrix(np.mean(all_co_matrixes, axis=0), epochs.times, "AVG", name=f"CC_cosine_similarity", p_values=p_values, chance_level=0.0)
