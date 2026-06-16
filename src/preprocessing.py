@@ -1,6 +1,5 @@
-from script_handlers.config_handler import PreProcessingConfiguration
-from script_handlers.preprocess_handler import PreProcessingHandler
-from script_handlers.validation import validate_preprocessing_inputs, raise_if_missing, config_snapshot
+from handlers.config import PreProcessingConfiguration
+from handlers.preprocess import PreProcessingHandler
 from tqdm import tqdm
 import argparse
 import gc

@@ -1,16 +1,13 @@
 import pandas as pd
-from script_handlers.config_handler import Configuration
-from script_handlers.data_handler import EEGDataLoader
-from script_handlers.analysis_handler import AnalysisHandler
-from script_handlers.results_handler import ResultsHandler
+from handlers.config import Configuration
+from handlers.data import EEGDataLoader
+from handlers.analysis import AnalysisHandler
+from handlers.results import ResultsHandler
 import gc
 from tqdm import tqdm
 import argparse
 from pathlib import Path
 from lib.utils import ensure_dir
-from script_handlers.validation import validate_analysis_inputs, raise_if_missing
-import numpy as np
-
 import json
 
 parser = argparse.ArgumentParser()
@@ -26,14 +23,6 @@ with open(args.cfg_path) as f:
     dat = json.load(f)
     GS_folder = Path(dat['results_path'], dat['data_type'] or "")
 ensure_dir(str(GS_folder))
-
-
-for idx, cfg in enumerate(configs):
-    missing = validate_analysis_inputs(cfg)
-    try:
-        raise_if_missing(missing, f"grid_search config #{idx}")
-    except Exception as e:
-        print(f"[WARN] Validation issue for config #{idx}: {e}")
 
 grid_results_summary = []
 

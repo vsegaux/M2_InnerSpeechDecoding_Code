@@ -214,3 +214,82 @@ class Configuration:
 
         for combination in itertools.product(*values):
             yield cls(**dict(zip(keys, combination)))
+
+
+@dataclass
+class PreProcessingConfiguration:
+
+    subjects: List[int] = field(default_factory=lambda: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    sessions: List[int] = field(default_factory=lambda: [1, 2, 3])
+
+    data_dir: Path = Path("./ds003626")
+    save_dir: Path = data_dir / "derivatives"
+    ica_dir: Path = Path("./ds003626/derivatives/ICA")
+    folder_name_base: str = ""
+
+    filter_bool: bool = False
+    low_cut : Optional[float] = 0.1 # If None: no high-pass
+    high_cut : Optional[float] = 100 # If None: no low-pass
+
+    notch_bool : bool = False # Notch 50 Hz
+
+    baseline_bool : bool = True
+
+    ds_rate: int = 4
+
+    ica_bool: bool = True
+    ica_components: Optional[float] = 0.9999 # selects the smallest number of components required to explain the cumulative variance of the data greater than 'ica_components'
+    ica_method: str =  "picard" # default ICA would be 'fastica'
+    ica_fit_params = dict(extended=True) # for extended 'infomax' or 'picard' method
+    ica_random_state: int = 23
+
+    DBG: bool = False
+
+    def __post_init__(self):
+        self.folder_name_base = f"LC{self.low_cut}_HC{self.high_cut}_Notch_{self.notch_bool}_DS{self.ds_rate}_ICA{self.ica_bool}_Baseline{self.baseline_bool}"
+        self.save_dir = Path(self.save_dir) / self.folder_name_base
+        if self.DBG: print(f"\nCreating result folder: {self.save_dir}")
+        ensure_dir(self.save_dir)
+        self.to_json(self.save_dir / "config.json")
+
+    def __str__(self): # Better print
+        header = f"{' CONFIGURATION ':=^30}"
+        footer = "=" * 30
+        
+        lines = [header]
+        for f in fields(self):
+            value = getattr(self, f.name)
+            display_val = "None" if value is None else value
+            lines.append(f"{f.name: <18} | {display_val}")
+        
+        lines.append(footer)
+        return "\n".join(lines)
+
+    @staticmethod
+    def from_json(file_path: str):
+        with open(file_path, 'r') as f:
+            data = json.load(f)
+        return PreProcessingConfiguration(**data)
+
+    def to_json(self, file_path: str):
+        data = {
+                k: (str(v) if isinstance(v, Path) else v) 
+                for k, v in self.__dict__.items() 
+                if k not in ['subjects', 'sessions']
+            }
+        with open(file_path, 'w') as f:
+            json.dump(data, f, indent=4)
+
+    @classmethod
+    def from_grid_json(cls, file_path: str):
+        with open(file_path, 'r') as f:
+            grid_data = json.load(f)
+
+        keys = grid_data.keys()
+        # 'subjects' and 'sessions' are lists but need to be kept as they are.
+        # parsing the rest of the list parameters to create a grid search array
+        values = [v if isinstance(v, list) and k != "subjects" and k != "sessions" else [v] 
+                  for k, v in grid_data.items()]
+
+        for combination in itertools.product(*values):
+            yield cls(**dict(zip(keys, combination)))
