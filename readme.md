@@ -93,7 +93,7 @@ cd src/
 python similarity.py parameters/similarity.json 
 ```
 
-Similarity matrixes are computed based on: https://github.com/TheNeuromancer/CoefficientGeometry/blob/main/standalone_functions.py L168    
+Similarity matrixes are computed based on [this github function (L168)](https://github.com/TheNeuromancer/CoefficientGeometry/blob/main/standalone_functions.py)     
 Similarity computation uses the patterns computed for decoding/generalizing, so re-using the same result folder will automatically fetch the trained classifiers, if configuration matches.
 
 # Aggregating results
