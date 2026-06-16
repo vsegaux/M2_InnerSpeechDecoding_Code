@@ -1,7 +1,7 @@
 data/
 Inner_Speech_Dataset/
 __pycache__/
-Z_implem/handlers/paraphrase-multilingual-MiniLM-L12-v2/
+src/handlers/paraphrase-multilingual-MiniLM-L12-v2/
 ds003626/
 .vscode/
 *.npy
