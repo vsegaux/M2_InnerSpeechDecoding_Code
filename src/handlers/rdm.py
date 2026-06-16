@@ -181,7 +181,7 @@ class RDMHandler:
         from PIL import Image
         import cornet # https://github.com/dicarlolab/CORnet
 
-        # loading a pretrained CorNet-S
+        # loading a pretrained CorNet-S -> might not work directly, I had to download it manually and place it in the proper directory.
         model = cornet.cornet_s(pretrained=False)
 
         # loading the manually downloaded weights from a local file

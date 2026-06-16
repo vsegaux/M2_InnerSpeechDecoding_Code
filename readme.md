@@ -1,21 +1,6 @@
-# PreProcessing pipeline
-## Step description
-01. Loads raw data, sets montage
-02. Marks bad channels (do not interpolate yet)
-03. Detects and annotates muscular artifacts (bad segments), creates annotations on a copy of raw
-04. Fits ICA on a filtered (>1 Hz) copy of raw
-05. Finds EOG components and sets ica.exclude
-06. Applies ICA to the unfiltered raw, raw_clean = ica.apply(raw.copy())
-07. Sets EEG reference (CAR)
-08. Interpolates bad channels
-09. Create epochs from raw_clean_filtered (e.g., 1–40 Hz, etc) with reject_by_annotation=True
-10. Post-processes epochs, checks metadata, applies baseline (or not), etc
+# Installation
 
-## Naming
-_NO_EMG_ICA: Means EMG components from ICA were NOT TAKEN INTO ACCOUNT ie ARE INCLUDED!
-
-# Data
-## Raw data location
+## Data downloading
 Raw data was downloaded from [Nieto et al. github page](https://github.com/N-Nieto/Inner_Speech_Dataset) and place in the root directory ds003626/    
     
 The full raw .bdf file for each subject can be retrieved at    
@@ -45,20 +30,86 @@ ds003626\derivatives\{DATATYPE}\sub-01\ses-01\sub-01_ses-01_eeg-epo.fif
 Along with the associated events.dat file.    
 'DATATYPE' will depend on the preprocessing configuration, here is the typical example for its value: 'LC0.1_HC40_Notch_True_DS4_ICATrue_BaselineFalse'
 
-# Scripts
+# PreProcessing pipeline
 
-## TODOs
-Whenever a new parameter is added in the Grid search configuration: 
-- Add the parameter to the Config dataclass in config_handler.py, and update the __post_init__ method to include it in the results folder name and path.
-- Update the results_handler.py to include the new parameter in the results dictionary that is saved for each run.
+Preprocessing is responsible for computing MNE Epochs from the raw .bdf files, it can be run as follows (after having created the appropriate .json file for the configuration, example .json are given in the src/parameters/ folder):
 
-## grid_search.py
-Tries to find the best classifier and hyperparameters for time decoding of the preprocessed EEG data.
-Runs analysis on EEG data based on a .json configuration file. Configuration file path is given as an argument when running the script:
+```bash
+cd src/
+python preprocessing.py parameters/preprocessing.json
+```
+
+## Step description
+01. Loads raw data, sets montage
+02. Marks bad channels (do not interpolate yet)
+03. Detects and annotates muscular artifacts (bad segments), creates annotations on a copy of raw
+04. Fits ICA on a filtered (>1 Hz) copy of raw
+05. Finds EOG components and sets ica.exclude
+06. Applies ICA to the unfiltered raw, raw_clean = ica.apply(raw.copy())
+07. Sets EEG reference (CAR)
+08. Interpolates bad channels
+09. Create epochs from raw_clean_filtered (e.g., 1–40 Hz, etc) with reject_by_annotation=True
+10. Post-processes epochs, checks metadata, applies baseline (or not), etc
+
+## Naming specificity
+_NO_EMG_ICA (or NEMG): Means EMG components from ICA were not *taken into account* (ie *are included*)!
+
+# Finding the best decoding parameters
+A grid search algorithm was implemented to test multiple parameter configurations at once (see src/parameters/grid_search.py, note that any parameter contained in the src/handlers/condig.Configuration class can be added and set in the json file), allowing for automated tests.
 
 ```bash 
-python grid_search.py parameters/GS_ICA.json 
+cd src/
+python grid_search.py parameters/grid_search.json 
 ```
+
+# Decoding
+The main decoding script can be launched as follows :
+
+```bash 
+cd src/
+python decoding.py parameters/decoding.json 
+```
+
+Its behaviour is similar to the grid search script, but it does not provide the metrics for all configurations in the end.    
+The decoding script can also execute the temporal generalization, based on the 'do_generalize' boolean defined line 10. All the results (figures and temporary data) will be saved in the path provided in the .json configuration file.
+
+Note: if parameters are added to the configuration files, appropriate naming handling should also be made in the '__post_init__' function.
+
+# Cross-condition generalizing
+Cross-condition decoding and generalizing can be run as follows :
+
+```bash 
+cd src/
+python cross_cond.py parameters/cross_cond.json 
+```
+
+The 'test_condition' field corresponds to the training condition (to be set using one of the following values : "PUD", "PUL", "PUR","PDL", "PDR", "PLR", "PUDLR"). Testing condition will always be set to "IUD", "IUL", "IUR","IDL", "IDR", "ILR", "IUDLR" (hardcoded).
+
+# Computing similarity matrixes
+Similarity matrixes can be run as follows :
+
+```bash 
+cd src/
+python similarity.py parameters/similarity.json 
+```
+
+Similarity matrixes are computed based on: https://github.com/TheNeuromancer/CoefficientGeometry/blob/main/standalone_functions.py L168    
+Similarity computation uses the patterns computed for decoding/generalizing, so re-using the same result folder will automatically fetch the trained classifiers, if configuration matches.
+
+# Aggregating results
+When decoding, generalizing and similarity matrixes where obtained separately for the various possible condition pairs, they can be aggregated together using the 'pair vs all' script. It can be run as follows :
+
+```bash 
+cd src/
+python pair_vs_all.py parameters/pair_vs_all.json 
+```
+
+This script is highly hardcoded and barely modular. A few options are available as boolean values in the lines 12-14.
+
+# Representation Similarity Analysis
+
+Reference RDMs are computed using the 'get_reference_RDMs' function, which relies on external github repository and models.
+The Master's project reference RDMs that were computed are saved for reference in the src/ref_rdms folder, and can be copied/moved as needed.
 
 
 # Useful commands
@@ -83,12 +134,12 @@ Creating an environment (with optionnal python specific version):
 conda create -n <env-name> python=3.9
 ```
 
-Activating it:
+Activating the environment:
 ```bash
 conda activate <env-name>
 ```
 
-And back to base env.:
+Returning to base environment:
 ```bash
 conda activate
 ```
@@ -101,11 +152,6 @@ conda info --envs
 Creating a spec file to build identical envrironment:
 ```bash
 conda list --explicit > spec-file.txt
-```
-
-Creating an environment based on the spec-file:
-```bash
-conda create --name <env-name> --file spec-file.txt
 ```
 
 Removing an environment:
@@ -126,11 +172,11 @@ find . -name "*.h5" -type f -delete
 ```
 
 To copy folders/files with some excludes: 
-Windows Style
+Windows style
 ```bash
 robocopy ./source/ ./target/ /E /XF *.npy *.csv
 ```
-Linux
+Linux style
 ```bash
 rsync -av --exclude="*.npy" --exclude="*.csv" ./source/ ./target/ 
 ```

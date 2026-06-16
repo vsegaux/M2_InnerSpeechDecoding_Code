@@ -1,0 +1,13 @@
+{
+    "subjects": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    "sessions": [1, 2, 3],
+    "test_condition": ["PUDLR"],
+    "test_type": ["TIME", "TFR_SEP"],
+    "ds_decim": null,
+    "ds_rate_avg": [100, 50],
+    "avg_n_trials": [null, 2, 4],
+    "data_path": "./../ds003626",
+    "data_type": "LC1HC40NOTCHDS4ICANEMG",
+    "results_path": "./results/grid_search",
+    "DBG": false
+}
