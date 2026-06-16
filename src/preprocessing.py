@@ -70,16 +70,6 @@ def preprocess_raw_data(cfg):
             del eeg_epochs
             del ready_to_apply_ica
 
-# def compute_TFR(cfg):
-#     from script_handlers.data_handler import EEGDataLoader
-#     data_handler = EEGDataLoader(cfg)
-
-#     for N_S in tqdm(cfg.subjects, desc="Subjects"):
-#         epochs = data_handler.load_subject_epochs(N_S)
-#         tfr = data_handler.compute_tfr_from_epochs(epochs, decim=1)
-
-#         data_handler.save_subject_tfr(tfr, N_S)
-
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("cfg_path", type=str)
@@ -91,12 +81,4 @@ if __name__ == "__main__":
     if not args.tfr:
         pp_cfg = PreProcessingConfiguration.from_json(args.cfg_path)
 
-        missing = validate_preprocessing_inputs(pp_cfg, require_annotations=True, require_ica=True)
-        raise_if_missing(missing, "preprocessing")
-
-        preprocess_raw_data(pp_cfg)
-    # else:
-    #     data_cfg = Configuration.from_json(args.cfg_path)
-    #     compute_TFR(data_cfg)
-
-    
+        preprocess_raw_data(pp_cfg)   
