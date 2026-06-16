@@ -1,7 +1,9 @@
 # Installation
 
 ## Data downloading
-Raw data was downloaded from [Nieto et al. github page](https://github.com/N-Nieto/Inner_Speech_Dataset) and place in the root directory ds003626/    
+Raw data was downloaded from [Nieto et al. github page](https://github.com/N-Nieto/Inner_Speech_Dataset) and place in the root directory ds003626/   
+
+My data folder organization can be found in the data_tree.txt file. Most of its creation should be automatic once the data are downloaded.
     
 The full raw .bdf file for each subject can be retrieved at    
 ```
