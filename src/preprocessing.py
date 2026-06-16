@@ -20,6 +20,7 @@ def preprocess_raw_data(cfg):
             # Previously saving EMG channels here.
             # But we are now annotating them with bad periods so they keep aligned with the EEG data.
 
+            # Fetching annotations from a previous preprocessing run, this line can be commented out to start fresh:
             annotations, bads = pp_handler.get_annotattions_and_bads(N_S, N_B)
 
             raw_data = pp_handler.append_annotations_and_bad_channels(raw_data, annotations, bads)
@@ -29,11 +30,13 @@ def preprocess_raw_data(cfg):
 
             if 'emg_epochs' in locals(): emg_epochs._data = None 
             del emg_epochs
-
             del annotations, bads
             gc.collect()
 
+            # Fetching existing ICA solution obtained from a previous preprocessing run :
             ready_to_apply_ica = pp_handler.load_ica_solution_with_excludes(N_S, N_B)
+            # Alternatively, a new ICA solution can be computed using the 'fit_configured_ica' function:
+            # ready_to_apply_ica, _ = pp_handler.fit_configured_ica(raw_data)
 
             exg_idx_file = pp_handler.get_ica_folder_and_file_name(N_S, N_B, f"mouth_excluded.npy")
             eMg_idx = np.load(exg_idx_file)
@@ -73,12 +76,8 @@ def preprocess_raw_data(cfg):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("cfg_path", type=str)
-    parser.add_argument("--tfr", action="store_true", help="Compute TFR")
     args = parser.parse_args()
 
     print(f"Loading configuration file from file: {args.cfg_path}")
-
-    if not args.tfr:
-        pp_cfg = PreProcessingConfiguration.from_json(args.cfg_path)
-
-        preprocess_raw_data(pp_cfg)   
+    pp_cfg = PreProcessingConfiguration.from_json(args.cfg_path)
+    preprocess_raw_data(pp_cfg)   
