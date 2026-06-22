@@ -1,9 +1,9 @@
 # Installation
 
 ## Data downloading
-Raw data was downloaded from [Nieto et al. github page](https://github.com/N-Nieto/Inner_Speech_Dataset) and place in the root directory ds003626/   
+Raw data is to be downloaded from [Nieto et al. github page](https://github.com/N-Nieto/Inner_Speech_Dataset) and placed in the root directory ds003626/   
 
-My data folder organization can be found in the data_tree.txt file. Most of its creation should be automatic once the data are downloaded.
+My data folder organization can be found in the data_tree.txt file. Most of its creation should be automatic once the data is downloaded.
     
 The full raw .bdf file for each subject can be retrieved at    
 ```
@@ -54,7 +54,7 @@ python preprocessing.py parameters/preprocessing.json
 10. Post-processes epochs, checks metadata, applies baseline (or not), etc
 
 ## Naming specificity
-_NO_EMG_ICA (or NEMG): Means EMG components from ICA were not *taken into account* (ie *are included*)!
+_NO_EMG_ICA (or NEMG): Means EMG components from ICA were *not taken into account* (ie *are included*)!
 
 # Finding the best decoding parameters
 A grid search algorithm was implemented to test multiple parameter configurations at once (see src/parameters/grid_search.py, note that any parameter contained in the src/handlers/condig.Configuration class can be added and set in the json file), allowing for automated tests.
