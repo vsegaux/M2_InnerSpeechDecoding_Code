@@ -310,6 +310,29 @@ class NietoDataLoader:
         if not target_keys:
             raise ValueError(f"Unknown condition: {self.config.test_condition}\nPossible conditions are : {[key for key in self.config.class_name_per_test_cond.keys()]}")
         return target_keys
+    
+    def _subtract_erp_regression(self, epochs: mne.Epochs) -> mne.Epochs:
+        # Reference : https://gist.github.com/virvw/896dc04506354589a4be9588d92e6e18
+
+        data = epochs.get_data()
+        erp = epochs.average().data
+
+        denom = np.sum(erp ** 2, axis=1)  # shape: (n_sens,)
+        
+        # Avoid division by zero for dead sensors
+        denom = np.where(denom < 1e-30, 1, denom)
+        
+        # Compute beta coefficients vectorized: (n_epos, n_sens)
+        # Sum over time dimension: (n_epos, n_sens, n_times) @ (n_times,) -> (n_epos, n_sens)
+        beta = np.sum(data * erp[None, :, :], axis=2) / denom[None, :]  # shape: (n_epos, n_sens)
+            
+        # Subtract ERP contribution: corrected = data - beta * erp
+        corrected = data - (beta[:, :, None] * erp[None, :, :])
+        
+        epos_corr = epochs.copy()
+        epos_corr._data[:] = corrected
+
+        return epos_corr
 
     def _compute_full_tfr(
         self,
@@ -336,6 +359,7 @@ class NietoDataLoader:
             induced_epochs_list = []
             for class_name in self.config.class_name_per_test_cond[self.config.test_condition]:
                 epochs_cond = epochs[class_name].copy()
+                # epochs_cond_new = self._subtract_erp_regression(epochs_cond)
                 with mne.use_log_level('WARNING'):
                     epochs_cond = epochs_cond.subtract_evoked()
                 induced_epochs_list.append(epochs_cond)
@@ -359,6 +383,8 @@ class NietoDataLoader:
             n_jobs=n_jobs,
             verbose=self.config.DBG,
         )
+
+        # self._visualize_tfr_debug(power, 0)
 
         # Done at runtime to be able to change parameters:
         # if baseline is not None:
@@ -455,7 +481,7 @@ class NietoDataLoader:
         fig.tight_layout()
         return fig
 
-    def _visualize_tfr_debug(self, full_tfr, band_tfrs: list[mne.time_frequency.EpochsTFRArray], subject_id: int, picks: Optional[list] = None, show: bool = False, baseline_applied : bool = False):
+    def _visualize_tfr_debug(self, full_tfr, subject_id: int, picks: Optional[list] = None, show: bool = False, baseline_applied : bool = False):
 
         condition_keys = self._get_condition_keys()
 
