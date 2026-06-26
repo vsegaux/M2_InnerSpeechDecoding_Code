@@ -117,8 +117,43 @@ for run_idx, cfg in enumerate(tqdm(configs, desc="Configuration loop")):
 
         del epochs
         gc.collect()
+
+    # full_patterns.append(all_patterns)
         
     del data_loader
     del analysis_class
     del results_class
     gc.collect()
+
+# full_patterns = np.asarray(full_patterns)
+# print("Full patterns shape : ", full_patterns.shape)
+# np.save("full_patterns.npy", full_patterns)
+
+
+# cfg = configs[0]
+# full_patterns = np.load("full_patterns.npy")
+
+# ove_patterns = full_patterns[0]
+# cov_patterns = full_patterns[1]
+
+# cfg.recompute(dir_override=f"cc_simi_4cond/cc")
+# print(cfg.results_path)
+# results_class = ResultsHandler(cfg)
+# condition_matrixes = [[], [], [], []]
+# for idx, (freq, interval) in enumerate(cfg.tfr_freq_bands.items()):
+#     cosin_matrixes = []
+#     print(idx)
+#     for subj in range(np.asarray(ove_patterns).shape[0]):
+#         print("Subject:", subj)
+#         for condition in range(np.asarray(ove_patterns).shape[1]):
+#             cosine_matrix = results_class.get_cosine_similarity_matrix_double_pattern(ove_patterns[subj, condition, idx, :], cov_patterns[subj, condition, idx, :])
+#             condition_matrixes[condition].append(cosine_matrix)
+    
+#     for condition in range(np.asarray(ove_patterns).shape[1]):
+#         all_co_matrixes = np.asarray(condition_matrixes[condition])
+#         p_values = results_class._p_values_for_3D_array(all_co_matrixes, chance_level=0.0)
+#         results_class.plot_similarity_matrix(np.mean(all_co_matrixes, axis=0), times, "AVG", name=f"CC_cosine_similarity_{freq}_{condition}", p_values=p_values, chance_level=0.0)
+
+#     all_co_matrixes = np.mean(np.asarray(condition_matrixes), axis=0)
+#     p_values = results_class._p_values_for_3D_array(all_co_matrixes, chance_level=0.0)
+#     results_class.plot_similarity_matrix(np.mean(all_co_matrixes, axis=0), times, "AVG", name=f"CC_cosine_similarity_{freq}_AVG_condition", p_values=p_values, chance_level=0.0)
