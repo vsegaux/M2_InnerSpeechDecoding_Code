@@ -182,3 +182,6 @@ Linux style
 ```bash
 rsync -av --exclude="*.npy" --exclude="*.csv" ./source/ ./target/ 
 ```
+
+# Contact information
+[Contact](mailto:virgile.segaux@univ-amu.fr)   
